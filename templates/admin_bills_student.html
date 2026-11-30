@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><div><h1>{{ a.student_name }} &middot; <span class="regcode">{{ a.reg_code }}</span></h1><span class="muted small">{{ a.course }} &middot; registered by {{ a.employee_name }} &middot; admission fee {{ a.admission_fee_paise|inr }}</span></div><a class="btn ghost" href="{{ url_for('admin_bills') }}">All documents</a></div>
+<div class="cards"><div class="card stat"><b>{{ docs|length }}</b><span>Documents on file</span></div><div class="card stat"><b>{{ verified_total|inr }}</b><span>Verified receipts total</span></div></div>
+<h2>Complete payment document history</h2>
+{% for d in docs %}<article class="card"><div class="page-head"><h3>{{ d.doc_type }} &middot; <a href="{{ url_for('payment_document', aid=a.id, pid=d.id) }}">{{ d.original_name }}</a></h3>
+<span class="pill {{ 'ok' if d.verification=='Verified' else 'bad' if d.verification=='Rejected' else 'warn' }}">{{ d.verification }}</span></div>
+<p class="small muted">Amount {{ d.amount_paise|inr }}{% if d.reference %} &middot; Ref {{ d.reference }}{% endif %} &middot; uploaded {{ d.uploaded_at|dt }} by {{ d.employee_name or '—' }}</p>
+<form method="post" action="{{ url_for('admin_bill_verify', pid=d.id) }}" class="inline actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="student">
+<div><label>Verification note</label><input name="note" maxlength="300" value="{{ d.verify_note }}"></div><button class="btn sm" name="decision" value="Verified">Verify</button><button class="btn ghost sm" name="decision" value="Rejected">Reject</button></form>
+<details class="hist"><summary>Document trail</summary><ul class="timeline">{% for e in d.events %}<li><b>{{ e.action }}</b> &middot; {{ e.actor_label }} &middot; {{ e.created_at|dt }}{% if e.note %}<p>{{ e.note }}</p>{% endif %}</li>{% endfor %}</ul></details></article>
+{% else %}<p class="muted">No bills or receipts uploaded for this student yet.</p>{% endfor %}{% endblock %}

@@ -1,0 +1,53 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>{{ gender }} hostel management</h1><a class="btn ghost" href="{{ url_for('dashboard') }}">Dashboard</a></div>
+<div class="cards"><div class="card stat"><b>{{ stats.students }}</b><span>Registered students</span></div>
+<div class="card stat"><b>{{ stats.present }}</b><span>Present today</span></div><div class="card stat"><b>{{ stats.outside }}</b><span>Currently outside</span></div>
+<div class="card stat"><b>{{ stats.overdue }}</b><span>Overdue returns</span></div></div>
+<div class="cols"><form method="post" action="{{ url_for('hostel_student_new') }}" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>Register hostel student</h2>
+<div class="row"><div><label>Student ID *</label><input name="student_code" required maxlength="40"></div>
+<div><label>Full name *</label><input name="full_name" required maxlength="100"></div><div><label>Course</label><input name="course" maxlength="100"></div>
+<div><label>Room</label><input name="room" maxlength="20"></div><div><label>Phone</label><input name="phone" type="tel" maxlength="20"></div>
+<div><label>Guardian name</label><input name="guardian_name" maxlength="100"></div><div><label>Guardian phone</label><input name="guardian_phone" type="tel" maxlength="20"></div></div>
+<button class="btn">Add to {{ gender }} hostel</button></form>
+<form method="post" action="{{ url_for('hostel_outing_new') }}" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>Request outing permission</h2>
+<label>Student</label><select name="student_id" required><option value="">Select registered student</option>
+{% for s in students %}<option value="{{ s.id }}">{{ s.student_code }} &middot; {{ s.full_name }} (Room {{ s.room or '—' }})</option>{% endfor %}</select>
+<label>Purpose</label><input name="purpose" required maxlength="300"><label>Expected return date and time (IST)</label>
+<input type="datetime-local" name="expected_return" required><button class="btn">Submit permission request</button></form></div>
+<h2>Daily hostel attendance &middot; {{ day|dmy }}</h2>
+<form method="post" action="{{ url_for('hostel_attendance_mark') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="inline"><div><label>Attendance date</label><input type="date" name="day" value="{{ day }}" required></div></div>
+<div class="tablewrap"><table><tr><th>Student</th><th>Room</th><th>Course</th><th>Attendance</th></tr>
+{% for s in students %}<tr><td>{{ s.full_name }}<br><span class="muted small">{{ s.student_code }}</span></td><td>{{ s.room or '—' }}</td><td>{{ s.course or '—' }}</td>
+<td class="radios"><label><input type="radio" name="attendance_{{ s.id }}" value="Present" required> Present</label>
+<label><input type="radio" name="attendance_{{ s.id }}" value="Absent" required> Absent</label></td></tr>
+{% else %}<tr><td colspan="4" class="muted">Register students to start taking attendance.</td></tr>{% endfor %}</table></div>
+{% if students %}<p><button class="btn">Save attendance</button></p>{% endif %}</form>
+<h2>Maintain {{ gender|lower }} hostel student records</h2>
+<div class="tiles">{% for s in all_students %}<details class="card"><summary>{{ s.full_name }} ({{ s.student_code }}) &middot; {{ 'Active' if s.active else 'Inactive' }}</summary>
+<form method="post" action="{{ url_for('hostel_student_edit', student_id=s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label>Student ID</label><input name="student_code" required value="{{ s.student_code }}"><label>Full name</label><input name="full_name" required value="{{ s.full_name }}">
+<label>Course</label><input name="course" value="{{ s.course }}"><label>Room</label><input name="room" value="{{ s.room }}">
+<label>Phone</label><input name="phone" value="{{ s.phone }}"><label>Guardian</label><input name="guardian_name" value="{{ s.guardian_name }}">
+<label>Guardian phone</label><input name="guardian_phone" value="{{ s.guardian_phone }}">
+<label><input type="checkbox" name="active" {{ 'checked' if s.active }}> Active</label><button class="btn sm">Save details</button></form></details>
+{% else %}<p class="muted">No student records registered.</p>{% endfor %}</div>
+<h2>Outing permissions and in/out register</h2><div class="tablewrap"><table>
+<tr><th>Student</th><th>Purpose</th><th>Expected return</th><th>Outgoing</th><th>Incoming</th><th>Status / action</th></tr>
+{% for o in outings %}<tr><td>{{ o.full_name }}<br><span class="muted small">{{ o.student_code }} &middot; Room {{ o.room or '—' }}</span></td>
+<td>{{ o.purpose }}</td><td>{{ o.expected_return|dt }}{% if o.approval_status=='Out' and o.expected_return < now_utc %} <span class="pill bad">Overdue</span>{% endif %}</td>
+<td>{{ o.outgoing_at|dt if o.outgoing_at else '—' }}</td><td>{{ o.incoming_at|dt if o.incoming_at else '—' }}</td><td>
+<span class="pill {{ 'ok' if o.approval_status in ('Approved','Returned') else 'bad' if o.approval_status=='Rejected' else 'warn' }}">{{ o.approval_status }}</span>
+{% if o.approval_status in ('Pending','Approved','Out') %}<form method="post" action="{{ url_for('hostel_outing_action', outing_id=o.id) }}" class="btnrow">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+{% if o.approval_status=='Pending' %}<button class="btn sm" name="action" value="approve">Approve</button><button class="btn red sm" name="action" value="reject">Reject</button>
+{% elif o.approval_status=='Approved' %}<button class="btn sm" name="action" value="out">Record exit</button>
+{% else %}<button class="btn sm" name="action" value="in">Record return</button>{% endif %}</form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No outing records.</td></tr>{% endfor %}</table></div>
+<h2>Attendance history</h2><div class="tablewrap"><table><tr><th>Date</th><th>Student</th><th>Room</th><th>Status</th><th>Recorded</th></tr>
+{% for a in attendance %}<tr><td>{{ a.day|dmy }}</td><td>{{ a.full_name }} ({{ a.student_code }})</td><td>{{ a.room or '—' }}</td>
+<td><span class="pill {{ 'ok' if a.status=='Present' else 'bad' }}">{{ a.status }}</span></td><td>{{ a.marked_at|dt }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No attendance history.</td></tr>{% endfor %}</table></div>
+{% endblock %}

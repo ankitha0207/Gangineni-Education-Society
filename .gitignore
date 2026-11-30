@@ -1,0 +1,10 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+instance/
+app - Copy.py
+.env
+.DS_Store

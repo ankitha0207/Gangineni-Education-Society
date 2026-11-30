@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Faculty attendance monitoring</h1></div>
+<form method="get" class="card"><div class="inline">
+<div><label>Date</label><input type="date" name="date" value="{{ day }}"></div>
+<div><label>Faculty</label><select name="faculty"><option value="">All</option>{% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if s.id==fsel }}>{{ s.full_name }}</option>{% endfor %}</select></div>
+<div><label>Programme</label><select name="programme"><option value="">All</option>{% for p in progs %}<option {{ 'selected' if prog==p }}>{{ p }}</option>{% endfor %}</select></div>
+<div><label>Academic year</label><select name="year"><option value="">All</option>{% for y in years %}<option value="{{ y }}" {{ 'selected' if year==y }}>{{ y|yearname }}</option>{% endfor %}</select></div>
+<div><label>Session</label><select name="session"><option value="">All</option>{% for s in sessions %}<option {{ 'selected' if ssession==s }}>{{ s }}</option>{% endfor %}</select></div>
+<button class="btn">Filter</button><a class="btn ghost" href="{{ url_for('admin_faculty_attendance', date=day, faculty=fsel, programme=prog, year=year, session=ssession, download='csv') }}">Download CSV</a></div></form>
+{% if day and missing %}<div class="flash warn">No attendance recorded on {{ day|dmy }} by: {% for m in missing %}{{ m.full_name }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+<p class="muted">Read-only monitoring. Faculty submissions are available immediately and do not require Admin approval.</p>
+<div class="tablewrap"><table><tr><th>Faculty</th><th>Date / session</th><th>Subject / topic</th><th>Programme / year / class</th><th>Photo</th><th>Status</th><th></th></tr>
+{% for a in rows %}<tr><td>{{ a.full_name }}</td><td>{{ a.day|dmy }}<br><b>{{ a.session_name or 'Legacy record' }}</b><br><span class="muted small">{{ a.class_time }}<br>Marked {{ a.marked_at|tm }}</span></td><td><b>{{ a.subject_text }}</b><br><span class="muted small">{{ a.topic }}</span></td><td class="small">{{ a.effective_programme or '—' }}{% if a.effective_year %}, {{ a.effective_year|yearname }}{% endif %}<br>{{ a.class_details }}</td>
+<td><img class="vphoto" src="{{ url_for('faculty_attendance_photo', aid=a.id) }}" alt="" loading="lazy"></td>
+<td><span class="pill {{ 'bad' if a.verification=='Rejected' else 'ok' }}">{{ 'Submitted' if a.verification=='Pending' else a.verification }}</span></td><td><a class="btn sm" href="{{ url_for('admin_faculty_attendance_detail', aid=a.id) }}">View report</a></td></tr>
+{% else %}<tr><td colspan="7" class="muted">No records match.</td></tr>{% endfor %}</table></div>{% endblock %}

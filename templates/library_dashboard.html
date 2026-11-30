@@ -1,0 +1,41 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Library management</h1><a class="btn ghost" href="{{ url_for('dashboard') }}">Dashboard</a></div>
+<div class="cards">
+<div class="card stat"><b>{{ stats.titles }}</b><span>Book titles</span></div>
+<div class="card stat"><b>{{ stats.copies }}</b><span>Total copies</span></div>
+<div class="card stat"><b>{{ stats.available }}</b><span>Available</span></div>
+<div class="card stat"><b>{{ stats.issued }}</b><span>Currently issued</span></div>
+<div class="card stat"><b>{{ stats.damaged }}</b><span>Damaged</span></div></div>
+<div class="cols"><form method="post" action="{{ url_for('library_book_new') }}" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>Add books</h2>
+<label>Book name *</label><input name="title" required maxlength="180"><div class="row">
+<div><label>Author *</label><input name="author" required maxlength="120"></div><div><label>Publisher</label><input name="publisher" maxlength="120"></div>
+<div><label>Category</label><input name="category" maxlength="80"></div><div><label>ISBN</label><input name="isbn" maxlength="30"></div>
+<div><label>Quantity *</label><input name="quantity" type="number" min="1" required></div></div><p><button class="btn">Add to inventory</button></p></form>
+<form method="post" action="{{ url_for('library_issue') }}" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>Issue a book</h2><label>Available book *</label>
+<select name="book_id" required><option value="">Select a book</option>{% for b in books if b.available_quantity>0 %}
+<option value="{{ b.id }}">{{ b.title }} ({{ b.available_quantity }} available)</option>{% endfor %}</select>
+<div class="row"><div><label>Student ID *</label><input name="student_id" required maxlength="40"></div>
+<div><label>Student name *</label><input name="student_name" required maxlength="120"></div>
+<div><label>Return due date</label><input name="due_at" type="date"></div></div>
+<p class="small muted">The issue date and exact issue time are recorded by the server in IST.</p><button class="btn">Record issue</button></form></div>
+<h2>Book inventory</h2><div class="tablewrap"><table><tr><th>Book</th><th>Author / publisher</th><th>Category / ISBN</th><th>Available</th><th>Issued</th><th>Damaged</th><th>Edit details</th></tr>
+{% for b in books %}<tr><td><b>{{ b.title }}</b></td><td>{{ b.author }}<br><span class="muted small">{{ b.publisher }}</span></td>
+<td>{{ b.category }}<br><span class="muted small">{{ b.isbn or '—' }}</span></td><td>{{ b.available_quantity }}</td>
+<td>{{ b.total_quantity-b.available_quantity-b.damaged_quantity }}</td><td>{{ b.damaged_quantity }}</td>
+<td><details><summary>Edit</summary><form method="post" action="{{ url_for('library_book_edit', book_id=b.id) }}">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label>Title</label><input name="title" required value="{{ b.title }}">
+<label>Author</label><input name="author" required value="{{ b.author }}"><label>Publisher</label><input name="publisher" value="{{ b.publisher }}">
+<label>Category</label><input name="category" value="{{ b.category }}"><label>ISBN</label><input name="isbn" value="{{ b.isbn or '' }}">
+<label>Total copies</label><input type="number" name="quantity" min="1" required value="{{ b.total_quantity }}"><button class="btn sm">Save</button>
+</form></details></td></tr>{% else %}<tr><td colspan="7" class="muted">No books have been added.</td></tr>{% endfor %}</table></div>
+<h2>Borrowing and return history</h2><div class="tablewrap"><table><tr><th>Book</th><th>Student</th><th>Issue time</th><th>Due</th><th>Return</th><th>Action</th></tr>
+{% for l in loans %}<tr><td>{{ l.book_title }} <span class="muted small">#{{ l.book_id }}</span></td>
+<td>{{ l.student_name }}<br><span class="muted small">{{ l.student_id }}</span></td><td>{{ l.issued_at|dt }}</td>
+<td>{{ l.due_at|dmy if l.due_at else 'Not set' }}{% if l.due_at and l.due_at < today and not l.returned_at %} <span class="pill bad">Overdue</span>{% endif %}</td>
+<td>{{ l.returned_at|dt if l.returned_at else 'Pending' }}{% if l.returned_at %}<br><span class="muted small">{{ l.return_condition }}</span>{% endif %}</td>
+<td>{% if not l.returned_at %}<form method="post" action="{{ url_for('library_return', loan_id=l.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="condition" aria-label="Return condition"><option>Good</option><option>Damaged</option></select><button class="btn sm">Record return</button></form>{% else %}Recorded{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No book issues recorded.</td></tr>{% endfor %}</table></div>
+{% endblock %}

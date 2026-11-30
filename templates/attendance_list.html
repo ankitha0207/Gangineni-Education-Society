@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% from '_m.html' import bar, prog_tabs %}{% from '_class.html' import year_tabs %}{% block content %}
+<div class="page-head"><h1>Student Attendance{% if prog %} &middot; {{ prog }}{% endif %}{% if year %} &middot; {{ year|yearname }}{% endif %}{% if section %} &middot; Section {{ section }}{% endif %}</h1>
+{% if me.role=='faculty' %}<a class="btn" href="{{ url_for('faculty_attendance') }}">Mark My Attendance</a>{% else %}<span class="ro">Admin monitoring view &ndash; read only</span>{% endif %}</div>
+{{ prog_tabs(progs, prog, url_for('attendance')) }}
+{% if prog %}{{ year_tabs('attendance', prog, years, year, counts) }}{% endif %}
+{% if sections %}<div class="tabs"><span class="muted small">Section:</span>
+<a href="{{ url_for('attendance', programme=prog, year=year) }}" class="{{ 'on' if not section }}">All sections</a>
+{% for sc in sections %}<a href="{{ url_for('attendance', programme=prog, year=year, section=sc) }}" class="{{ 'on' if sc==section }}">{{ sc }}</a>{% endfor %}</div>{% endif %}
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th>Class</th><th style="width:30%">Overall</th><th></th></tr>
+{% for s in data %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td>{{ s.programme }}<br><span class="muted small">{{ s.year|yearname }} &middot; Section {{ s.section }}</span></td><td>{{ bar(s.overall) }}</td><td><a href="{{ url_for('attendance_detail', uid=s.id) }}">Details</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">No students in this class.</td></tr>{% endfor %}</table></div>{% endblock %}

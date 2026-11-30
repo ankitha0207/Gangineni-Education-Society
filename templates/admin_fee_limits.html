@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Admission fee limits</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<p class="muted">Only the Admin can see or change these limits. Employees registering a student must enter a fee between the minimum and the maximum; anything outside is blocked on the server and no registration code is issued.</p>
+<form method="post" class="card" autocomplete="off"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="row">
+<div><label>Minimum admission fee (₹) *</label><input name="min_fee" inputmode="decimal" required maxlength="15" value="{{ d.min_fee if d else '' }}{% if not d and lim %}{{ lim[0] // 100 }}{% endif %}"></div>
+<div><label>Maximum admission fee (₹) *</label><input name="max_fee" inputmode="decimal" required maxlength="15" value="{{ d.max_fee if d else '' }}{% if not d and lim %}{{ lim[1] // 100 }}{% endif %}"></div>
+</div>
+<p><button class="btn">Save fee limits</button></p>
+{% if lim %}<p class="small muted">Current limits: <b>{{ lim[0]|inr }}</b> to <b>{{ lim[1]|inr }}</b>{% if meta %} &middot; last changed by {{ meta.full_name or 'Admin' }} on {{ meta.updated_at|dt }}{% endif %}.</p>
+{% else %}<p class="pill bad">Not configured yet &ndash; employees cannot register students until you set both limits.</p>{% endif %}
+</form>{% endblock %}

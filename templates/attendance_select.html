@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% from '_class.html' import overview_cards %}{% block content %}
+<div class="page-head"><h1>{{ title }}</h1></div>
+<p class="muted">Step 1 &ndash; choose the programme and the academic year. The student list for that class is shown next.</p>
+{{ overview_cards(overview, target) }}{% endblock %}

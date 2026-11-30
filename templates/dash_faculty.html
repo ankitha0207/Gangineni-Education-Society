@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Faculty dashboard</h1><span class="muted">{{ me.full_name }}{% if f.designation %} &middot; {{ f.designation }}{% endif %}{% if f.department %}, {{ f.department }}{% endif %}</span></div>
+<div class="qa">
+ <a href="{{ url_for('faculty_attendance') }}"><b>Mark my attendance</b><span>Session, live classroom photo, subject, topic and class details</span></a>
+ <a href="{{ url_for('attendance') }}"><b>Student attendance</b><span>View and mark student attendance</span></a>
+ <a href="{{ url_for('academics') }}"><b>Academic details</b><span>Student profiles and marks</span></a>
+ <a href="{{ url_for('complaints') }}"><b>Complaint box</b><span>Submit a complaint or suggestion</span></a></div>
+<div class="cards"><div class="card stat"><b>{{ att_today|length }}</b><span>Classes recorded today</span></div>
+{% for key,label in [('marks','Enter / update marks'),('attendance','Mark student attendance'),('notices','Publish notices')] %}
+ <div class="card"><h3>{{ label }}</h3>{% if perms[key] %}<span class="pill ok">Allowed</span>{% else %}<span class="pill bad">Locked by Admin</span>{% endif %}</div>{% endfor %}</div>
+<div class="cols"><div><h2>Today's class reports</h2>{% for a in att_today %}<div class="notice"><b>{{ a.subject_text }}</b> <span class="pill {{ 'bad' if a.verification=='Rejected' else 'ok' }}">{{ 'Submitted' if a.verification=='Pending' else a.verification }}</span><br><span class="muted small">{{ a.session_name or a.class_time }} &middot; {{ a.topic }} &middot; {{ a.marked_at|tm }}</span></div>{% else %}<p class="muted">Not marked yet today. <a href="{{ url_for('faculty_attendance') }}">Mark your attendance</a>.</p>{% endfor %}</div>
+<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% endfor %}</div></div>{% endblock %}

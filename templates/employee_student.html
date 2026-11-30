@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>{{ st.full_name }}</h1><div><span class="ro">Read-only</span> <a class="btn ghost sm" href="{{ url_for('employee_students') }}">Back to list</a></div></div>
+<div class="cols"><div class="card"><h2>Student profile</h2><dl class="kv">
+<dt>Roll no.</dt><dd>{{ st.roll_no }}</dd><dt>Programme</dt><dd>{{ st.programme }}, Year {{ st.year }}, Section {{ st.section }}</dd><dt>Date of birth</dt><dd>{{ st.dob or '–' }}</dd>
+{% if perms.contact %}<dt>Phone</dt><dd>{{ st.phone or '–' }}</dd><dt>Email</dt><dd>{{ st.email or '–' }}</dd><dt>Guardian</dt><dd>{{ st.guardian or '–' }}</dd><dt>Address</dt><dd>{{ st.address or '–' }}</dd>
+{% else %}<dt>Contact details</dt><dd class="muted">Hidden (no permission)</dd>{% endif %}</dl></div>
+<div class="card"><h2>Admission details</h2>{% if adm %}<dl class="kv">
+<dt>Admission no.</dt><dd>{{ adm.admission_no }}</dd><dt>Admission date</dt><dd>{{ (adm.admission_date|dmy) if adm.admission_date else '–' }}</dd><dt>Admission type</dt><dd>{{ adm.admission_type }}</dd>
+<dt>Previous institution</dt><dd>{{ adm.previous_institution or '–' }}</dd><dt>Previous score</dt><dd>{{ adm.previous_score or '–' }}</dd>
+<dt>Fee status</dt><dd><span class="pill {{ 'ok' if adm.fee_status=='Paid' else 'warn' }}">{{ adm.fee_status }}</span></dd>
+<dt>Documents verified</dt><dd>{{ 'Yes' if adm.documents_verified else 'No' }}</dd><dt>Remarks</dt><dd>{{ adm.remarks or '–' }}</dd></dl>
+{% else %}<p class="muted">Admission details have not been entered for this student yet. The Admin can add them.</p>{% endif %}</div></div>
+{% if perms.academics %}<h2>Academic details</h2>
+<p class="muted">Overall attendance: <b>{{ overall if overall is not none else 'no records' }}{% if overall is not none %}%{% endif %}</b></p>
+{% for name, rows in exams.items() %}<div class="card"><h3>{{ name }}</h3><div class="tablewrap"><table><tr><th>Subject</th><th class="num">Marks</th><th class="num">Max</th><th class="num">%</th><th>Grade</th></tr>
+{% for r in rows %}<tr><td>{{ r.code }} {{ r.name }}</td><td class="num">{{ r.score|round(1) }}</td><td class="num">{{ r.max_score|round(1) }}</td><td class="num">{{ r.pct }}</td><td>{{ r.grade }}</td></tr>{% endfor %}</table></div></div>
+{% else %}<p class="muted">No marks published yet.</p>{% endfor %}
+{% else %}<p class="muted small">Academic details are hidden because your account has no permission for them.</p>{% endif %}{% endblock %}

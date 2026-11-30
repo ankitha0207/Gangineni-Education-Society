@@ -1,0 +1,4 @@
+{% macro bar(p) %}{% if p is none %}<span class="muted small">No records</span>{% else %}
+<div style="display:flex;align-items:center;gap:.6rem"><div class="bar {{ 'low' if p<65 else 'mid' if p<75 }}" style="flex:1"><i style="width:{{ p }}%"></i></div><b>{{ p }}%</b></div>{% endif %}{% endmacro %}
+{% macro prog_tabs(plist, prog, url) %}<div class="tabs"><a href="{{ url }}" class="{{ 'on' if not prog }}">All programmes</a>
+{% for p in plist %}<a href="{{ url }}?programme={{ p|urlencode }}" class="{{ 'on' if p==prog }}">{{ p }}</a>{% endfor %}</div>{% endmacro %}

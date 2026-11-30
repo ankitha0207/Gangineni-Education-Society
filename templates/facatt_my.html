@@ -1,0 +1,25 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Mark my attendance &amp; class report</h1></div>
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:820px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<p class="muted small">Record each class you teach. Your attendance time is saved automatically by the server. Student attendance opens as soon as this class report is submitted; Admin monitors records without approval.</p>
+<div class="row"><div><label>Subject *</label><select name="subject_id" data-subject-select><option value="">Other (type below)</option>{% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if d.subject_id==s.id|string }}>{{ s.code }} – {{ s.name }} ({{ s.programme }}, Yr {{ s.year }})</option>{% endfor %}</select></div>
+<div data-other-subject><label>Other subject *</label><input name="subject_other" maxlength="150" value="{{ d.subject_other }}" placeholder="Only if not in the list">
+<div class="row"><div><label>Programme *</label><select name="programme"><option value="">Choose programme</option>{% for p in programmes %}<option value="{{ p }}" {{ 'selected' if d.programme==p }}>{{ p }}</option>{% endfor %}</select></div>
+<div><label>Academic year *</label><select name="academic_year"><option value="">Choose year</option>{% for y in year_options %}<option value="{{ y }}" {{ 'selected' if d.academic_year==y|string }}>{{ y|yearname }}</option>{% endfor %}</select></div></div></div>
+<div><label>Topic being taught *</label><input name="topic" required maxlength="200" value="{{ d.topic }}"></div>
+<div><label>Class details *</label><input name="class_details" required maxlength="200" value="{{ d.class_details }}" placeholder="e.g. B.Tech CSE, Year 2, Sec A, Room 204"></div>
+<div><label>Session *</label><select name="session" data-session-select required><option value="">Select a session</option>{% for name,label,timing,start,end in session_choices %}<option value="{{ name }}" data-timing="{{ timing }}" data-start="{{ start }}" data-end="{{ end }}" {{ 'selected' if d.session==name }}>{{ label }}</option>{% endfor %}</select><span class="hint" data-session-timing></span></div>
+<div data-extra-session hidden><label>Extra Session start time *</label><input type="time" name="custom_start" value="{{ d.custom_start }}"></div>
+<div data-extra-session hidden><label>Extra Session end time *</label><input type="time" name="custom_end" value="{{ d.custom_end }}"></div></div>
+<label>Live photograph in the classroom *</label>
+<div class="camera" data-camera><input type="file" name="photo" accept="image/jpeg,image/png" capture="user" required>
+<div class="btnrow"><button type="button" class="btn ghost sm" data-cam-start>Use webcam</button></div>
+<div class="cam-live" hidden><video autoplay playsinline muted></video><div class="btnrow"><button type="button" class="btn sm" data-cam-snap>Capture photo</button><button type="button" class="btn ghost sm" data-cam-stop>Cancel</button></div></div>
+<img class="cam-preview" alt="Photo preview" hidden></div>
+<p class="hint">Take the photo now, showing yourself in the classroom. On a phone, the photo button opens the camera.</p>
+<p><button class="btn">Submit attendance</button></p></form>
+<h2>My records</h2><div class="tablewrap"><table><tr><th>Date</th><th>Session</th><th>Subject / topic</th><th>Class</th><th>Photo</th><th>Status</th></tr>
+{% for a in mine %}<tr><td>{{ a.day|dmy }}<br><span class="muted small">{{ a.marked_at|tm }}</span></td><td>{{ a.session_name or 'Legacy record' }}<br><span class="muted small">{{ a.class_time }}</span></td><td><b>{{ a.subject_text }}</b><br><span class="muted small">{{ a.topic }}</span></td><td class="small">{{ a.class_details }}</td>
+<td><a href="{{ url_for('faculty_attendance_photo', aid=a.id) }}" target="_blank" rel="noopener"><img class="vphoto" src="{{ url_for('faculty_attendance_photo', aid=a.id) }}" alt="Class photo" loading="lazy"></a></td>
+<td><span class="pill {{ 'bad' if a.verification=='Rejected' else 'ok' }}">{{ 'Submitted' if a.verification=='Pending' else a.verification }}</span>{% if a.admin_remark %}<br><span class="muted small">{{ a.admin_remark }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No records yet.</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -1,0 +1,3 @@
+{% macro vpill(s) %}<span class="pill {{ 'ok' if s in ('Approved','Checked Out') else 'bad' if s in ('Rejected','Cancelled') else 'warn' }}">{{ s }}</span>{% endmacro %}
+{% macro vcard(v) %}<a class="vcard" href="{{ url_for('visitor_detail', vid=v.id) }}"><img class="vphoto" src="{{ url_for('visitor_photo', vid=v.id) }}" alt="" loading="lazy">
+<div><b>{{ v.name }}</b><br><span class="muted small">to meet {{ v.meet_person }}<br>{{ v.created_at|dt }}</span><br>{{ vpill(v.status) }}</div></a>{% endmacro %}

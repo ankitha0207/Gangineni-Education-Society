@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% from '_m.html' import bar %}{% block content %}
+<div class="page-head"><h1>Attendance &mdash; {{ st.full_name }}</h1>{% if me.role=='student' %}<span class="ro">Read-only</span>{% else %}<a class="btn ghost" href="{{ url_for('attendance') }}">Back to list</a>{% endif %}</div>
+<p class="muted">{{ st.roll_no }} &middot; {{ st.programme }}, Year {{ st.year }} &middot; Overall: <b>{{ overall if overall is not none else 'no records' }}{% if overall is not none %}%{% endif %}</b></p>
+{% if overall is not none and overall<75 %}<div class="flash warn">Attendance is below the 75% requirement.</div>{% endif %}
+<div class="two" style="margin-top:1rem"><div><h2>Subject-wise</h2><div class="tablewrap"><table><tr><th>Subject</th><th class="num">Present</th><th class="num">Total</th><th>%</th></tr>
+{% for s in subj %}<tr><td>{{ s.code }} {{ s.name }}</td><td class="num">{{ s.present }}</td><td class="num">{{ s.total }}</td><td>{{ bar(s.pct) }}</td></tr>{% endfor %}</table></div></div>
+<div><h2>Recent records</h2><div class="tablewrap"><table><tr><th>Date / session</th><th>Subject</th><th>Status</th></tr>
+{% for r in recent %}<tr><td>{{ r.day }}<br><b>{{ r.session_name or 'Daily record' }}</b><br><span class="muted small">{{ r.class_time }}</span></td><td>{{ r.name }}</td><td><span class="pill {{ 'ok' if r.status=='P' else 'bad' }}">{{ 'Present' if r.status=='P' else 'Absent' }}</span></td></tr>{% else %}<tr><td colspan="3" class="muted">No records.</td></tr>{% endfor %}</table></div></div></div>{% endblock %}

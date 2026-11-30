@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block content %}
+<div class="locked card"><h1>Permission required</h1>
+<p>Access to <b>{{ {'marks':'editing marks and academic records','attendance':'editing attendance','notices':'the notice board','admissions':'student admission details','academics':'academic details','contact':'contact details'}.get(flag, 'this feature') }}</b> needs approval from the Admin. Your account does not have this permission yet.</p>
+<p class="muted small">Please contact the Admin (or use the Complaint Box) to request access. This attempt has been logged.</p>
+<a class="btn" href="{{ url_for('dashboard') }}">Back to dashboard</a></div>{% endblock %}

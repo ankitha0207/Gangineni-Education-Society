@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block content %}
+{% if integrated %}
+<div class="page-head"><h1>Student attendance</h1></div>
+<div class="card"><p>Student attendance must be linked to a completed class-attendance record.</p>
+<a class="btn" href="{{ url_for('faculty_student_attendance') }}">Open integrated class attendance</a></div>
+{% else %}
+<div class="page-head"><h1>Mark attendance</h1><a class="btn ghost" href="{{ url_for('attendance') }}">View records</a></div>
+<form method="get" class="card"><div class="inline">
+<div><label>Subject</label><select name="subject" required><option value="">Select…</option>{% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if sub and sub.id==s.id }}>{{ s.code }} – {{ s.name }} ({{ s.programme }}, Yr {{ s.year }})</option>{% endfor %}</select></div>
+<div><label>Date</label><input type="date" name="day" value="{{ day }}" max="{{ today }}"></div>
+<button class="btn">Load class</button></div></form>
+{% if sub %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="subject" value="{{ sub.id }}"><input type="hidden" name="day" value="{{ day }}">
+<p><b>{{ sub.name }}</b> &middot; {{ day }} &nbsp; <button type="button" class="btn ghost sm" data-all="P">All present</button> <button type="button" class="btn ghost sm" data-all="A">All absent</button></p>
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th>Status</th></tr>
+{% for s in students %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td class="radios">
+<label><input type="radio" name="st_{{ s.id }}" value="P" {{ 'checked' if s.cur!='A' }}> Present</label><label><input type="radio" name="st_{{ s.id }}" value="A" {{ 'checked' if s.cur=='A' }}> Absent</label></td></tr>
+{% else %}<tr><td colspan="3" class="muted">No students enrolled for this subject's programme and year.</td></tr>{% endfor %}</table></div>
+{% if students %}<p><button class="btn teal">Save attendance</button></p>{% endif %}</form>{% endif %}
+{% endif %}{% endblock %}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Gangineni Education Society (GES){% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename=logo) }}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/camera.js') }}" defer></script>
+</head><body>
+{% macro nl(ep, label, prefix=None) %}<a href="{{ url_for(ep) }}" class="{{ 'on' if request.endpoint and (request.endpoint==ep or (prefix and request.endpoint.startswith(prefix))) }}">{{ label }}</a>{% endmacro %}
+<header class="site-head"><div class="wrap head-row">
+  <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename=logo) }}" alt="GES logo">
+    <span><b>Gangineni Education Society</b><small>GES &middot; Sujathanagar, Visakhapatnam</small></span></a>
+  <button class="menu-btn" aria-expanded="false" aria-label="Toggle menu">Menu</button>
+  <nav class="main" aria-label="Main">
+    {% if me %}
+      {% set r = me.role %}
+      {{ nl('dashboard', 'Dashboard') }}
+      {% if r=='student' %}{{ nl('attendance','Attendance','attendance') }}{{ nl('academics','Academics','academics') }}
+      {% elif r=='faculty' %}{{ nl('faculty_attendance', 'My Class Attendance') }}{{ nl('faculty_student_attendance','Student Attendance','faculty_student_attendance') }}{{ nl('academics','Academics','academics') }}
+      {% elif r=='employee' %}{{ nl('employee_tasks','My Tasks','employee_task') }}{{ nl('employee_admissions','My Admissions','employee_admission') }}{{ nl('employee_students','Student Records','employee_student') }}
+      {% elif r=='receptionist' %}{{ nl('visitor_new','New Visitor') }}{{ nl('visitor_records','Visitor Records') }}
+      {% elif r=='library' %}{{ nl('library_dashboard','Library') }}
+      {% elif r in ('warden_girls','warden_boys') %}{{ nl('hostel_dashboard','Hostel') }}
+      {% elif r=='admin' %}{{ nl('attendance','Attendance','attendance') }}{{ nl('academics','Academics','academics') }}{{ nl('admin_tasks','Tasks','admin_task') }}{{ nl('admin_admission_requests','Admissions') }}{{ nl('admin_student_attendance','Class / Student Attendance') }}{{ nl('admin_academic_years','Academic batches') }}{% endif %}
+      {{ nl('notices','Notice Board') }}
+      {{ nl('complaints','Complaints') }}
+      {% if r=='admin' %}{{ nl('admin_home','Admin','admin') }}{{ nl('admin_library','Library') }}{{ nl('admin_hostels','Hostels') }}{% endif %}
+      <span class="who">{{ me.full_name }} ({{ ROLE_LABEL[r] }})</span>
+      <a href="{{ url_for('change_password') }}">Password</a>
+      <form class="plain" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link">Sign out</button></form>
+    {% else %}
+      <a href="{{ url_for('home') }}">Home</a><a href="{{ url_for('home') }}#sections">Sections</a><a href="{{ url_for('home') }}#about">About</a>
+      <a class="btn sm" href="{{ url_for('home') }}#login">Sign in</a>
+    {% endif %}
+  </nav></div><div class="stripe"></div></header>
+{% with m = get_flashed_messages(with_categories=true) %}{% if m %}<div class="wrap">{% for c, t in m %}<div class="flash {{ c }}" role="status">{{ t }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+{% block body %}<main class="page"><div class="wrap">{% block content %}{% endblock %}</div></main>{% endblock %}
+<footer class="site"><div class="wrap foot">
+  <div><b class="site-name">Gangineni Education Society (GES)</b><br>Sujathanagar, Visakhapatnam, Andhra Pradesh</div>
+  <div>&copy; {{ year }} GES. All rights reserved.<br>Student data is confidential and access is logged.</div></div></footer>
+</body></html>

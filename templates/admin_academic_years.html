@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Academic years &amp; batches</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<form method="post" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
+<h2>Add four-year batch</h2><div class="row">
+<div><label>Admission year</label><input type="number" name="start_year" min="2000" max="2095" required></div>
+<div><label>Registration suffix</label><input name="code_suffix" value="BSCAG" minlength="2" maxlength="12" pattern="[A-Za-z0-9]{2,12}" required></div>
+</div><p class="small muted">The passing-out year is set to four years after the admission year. The suffix follows the two-digit admission year in new registration numbers.</p>
+<button class="btn">Add batch</button></form>
+<h2>Manage batches</h2>
+<div class="tablewrap"><table><tr><th>Academic batch</th><th>Status</th><th>Registration format</th><th>Students</th><th>Admissions</th><th>Settings</th></tr>
+{% for b in batches %}<tr>
+<td><a href="{{ url_for('admin_batch_students', batch_id=b.id) }}">{{ b.start_year }}–{{ b.end_year }}</a></td>
+<td><span class="pill {{ 'ok' if b.active else 'bad' }}">{{ 'Active' if b.active else 'Inactive' }}</span></td>
+<td>{{ '%02d'|format(b.start_year % 100) }}{{ b.code_suffix }}###</td>
+<td>{{ b.student_count }}</td><td>{{ b.admission_count }}</td>
+<td><form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="batch_id" value="{{ b.id }}">
+<div><label>Admission year</label><input type="number" name="start_year" min="2000" max="2095" value="{{ b.start_year }}" required></div>
+<div><label>Code suffix</label><input name="code_suffix" value="{{ b.code_suffix }}" minlength="2" maxlength="12" pattern="[A-Za-z0-9]{2,12}" required></div>
+<button class="btn sm">Save</button></form>
+<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle"><input type="hidden" name="batch_id" value="{{ b.id }}">
+<button class="btn ghost sm">{{ 'Deactivate' if b.active else 'Activate' }}</button></form></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No academic batches are configured.</td></tr>{% endfor %}</table></div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% from '_m.html' import prog_tabs %}{% from '_class.html' import year_tabs, overview_cards %}{% block content %}
+<div class="page-head"><h1>Academic Details{% if prog %} &middot; {{ prog }}{% endif %}</h1>
+{% if perms.marks %}<a class="btn" href="{{ url_for('marks_enter') }}">Enter marks</a>{% else %}<span class="ro">View only &ndash; editing needs Admin permission</span>{% endif %}</div>
+{{ prog_tabs(progs, prog, url_for('academics')) }}
+{% if not prog %}
+<p class="muted">Students are classified by programme and academic year. Choose a programme, then a year.</p>
+{{ overview_cards(overview, 'academics') }}
+{% else %}
+{{ year_tabs('academics', prog, years, year, counts) }}
+{% for gp in groups %}<section id="year-{{ gp.year }}"><h2>{{ prog }} &ndash; {{ gp.year|yearname }} <span class="pill info">{{ gp.rows|length }} student{{ '' if gp.rows|length==1 else 's' }}</span></h2>
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th>Programme</th><th>Year</th><th>Sec.</th><th></th></tr>
+{% for s in gp.rows %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td>{{ s.programme }}</td><td>{{ s.year|yearname }}</td><td>{{ s.section }}</td><td><a href="{{ url_for('academics_detail', uid=s.id) }}">Profile &amp; marks</a></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No students in {{ gp.year|yearname }} of {{ prog }} yet.</td></tr>{% endfor %}</table></div></section>{% endfor %}
+{% endif %}{% endblock %}

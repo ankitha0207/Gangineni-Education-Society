@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% from '_m.html' import bar %}{% block content %}
+<div class="page-head"><h1>Welcome, {{ me.full_name }}</h1><span class="ro">Read-only access &middot; your records only</span></div>
+<div class="cards">
+ <div class="card stat" style="--c:var(--teal)"><b>{{ overall if overall is not none else '–' }}{% if overall is not none %}%{% endif %}</b><span>Overall attendance</span></div>
+ <div class="card"><h3>Profile</h3><dl class="kv"><dt>Roll no.</dt><dd>{{ st.roll_no }}</dd><dt>Programme</dt><dd>{{ st.programme }}</dd><dt>Year / Sec.</dt><dd>{{ st.year }} / {{ st.section }}</dd></dl></div>
+ <div class="card" style="--c:var(--saffron)"><h3>Quick links</h3><p><a href="{{ url_for('attendance') }}">My attendance</a><br><a href="{{ url_for('academics') }}">My marks &amp; results</a><br><a href="{{ url_for('complaints') }}">Complaint box</a></p></div>
+</div>
+{% if overall is not none and overall<75 %}<div class="flash warn">Your overall attendance is below the 75% requirement.</div>{% endif %}
+<div class="two" style="margin-top:1rem">
+ <div><h2>Attendance by subject</h2><div class="tablewrap"><table><tr><th>Subject</th><th>Attendance</th></tr>
+ {% for s in subj %}<tr><td>{{ s.name }}<br><span class="muted small">{{ s.present }}/{{ s.total }} classes</span></td><td>{{ bar(s.pct) }}</td></tr>{% endfor %}</table></div></div>
+ <div><h2>Notice board</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% else %}<p class="muted">No notices.</p>{% endfor %}<a href="{{ url_for('notices') }}">All notices</a></div>
+</div>{% endblock %}

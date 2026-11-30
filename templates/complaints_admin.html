@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Complaint Box &mdash; manage</h1></div>
+<div class="tabs"><a href="{{ url_for('complaints') }}" class="{{ 'on' if not st }}">All</a>{% for s in statuses %}<a href="{{ url_for('complaints', status=s) }}" class="{{ 'on' if s==st }}">{{ s }}</a>{% endfor %}</div>
+{% for c in rows %}<div class="card"><b>#{{ c.id }} &middot; {{ c.category }}</b> <span class="pill {{ 'ok' if c.status=='Resolved' else 'warn' if c.status!='Rejected' else 'bad' }}">{{ c.status }}</span>
+<p class="muted small">From {{ c.full_name }} ({{ c.role }}, {{ c.username }}) &middot; {{ c.created_at|dt }}</p><p style="white-space:pre-line">{{ c.description }}</p>
+<form method="post" action="{{ url_for('complaint_respond', cid=c.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="inline"><div style="max-width:200px"><label>Status</label><select name="status">{% for s in statuses %}<option {{ 'selected' if s==c.status }}>{{ s }}</option>{% endfor %}</select></div>
+<div style="flex:3"><label>Response</label><input name="response" maxlength="3000" value="{{ c.response }}"></div><button class="btn teal">Update</button></div></form></div>
+{% else %}<p class="muted">No complaints.</p>{% endfor %}{% endblock %}

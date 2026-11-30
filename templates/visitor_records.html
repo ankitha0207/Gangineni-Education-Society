@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% from '_visitor.html' import vpill %}{% block content %}
+<div class="page-head"><h1>{{ 'Visitors (Admin)' if admin else 'Visitor records' }}</h1>{% if admin %}<a class="btn ghost" href="{{ url_for('visitors_export', **f) }}">Export CSV</a>{% endif %}</div>
+{% if admin and waiting %}<div class="card"><h2>Awaiting your approval ({{ waiting|length }})</h2>
+{% for v in waiting %}<div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;padding:.6rem 0;border-bottom:1px solid var(--line)"><img class="vphoto" src="{{ url_for('visitor_photo', vid=v.id) }}" alt="">
+<div style="flex:1;min-width:200px"><b>{{ v.name }}</b> <span class="muted small">+91 {{ v.mobile }}</span><br>To meet <b>{{ v.meet_person }}</b> &middot; {{ v.purpose }}<br><span class="muted small">OTP verified {{ v.verified_at|dt }}</span></div>
+<form method="post" action="{{ url_for('visitor_decision', vid=v.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><input name="note" placeholder="Note (needed to reject)" maxlength="300"></div>
+<button class="btn ok sm" name="decision" value="approve">Approve</button><button class="btn red sm" name="decision" value="reject">Reject</button></form></div>{% endfor %}</div>{% endif %}
+<form method="get" class="card"><div class="inline">
+<div><label>Date</label><input type="date" name="date" value="{{ f.get('date','') }}"></div>
+<div><label>Status</label><select name="status"><option value="">All</option>{% for s in statuses %}<option {{ 'selected' if f.get('status')==s }}>{{ s }}</option>{% endfor %}</select></div>
+<div><label>Search</label><input name="q" value="{{ f.get('q','') }}" placeholder="Name, mobile or person met" maxlength="60"></div><button class="btn">Filter</button></div></form>
+<div class="tablewrap"><table><tr><th>Photo</th><th>Visitor</th><th>To meet / purpose</th><th>Status</th><th>Entry</th><th>Exit</th><th></th></tr>
+{% for v in rows %}<tr><td><img class="vphoto" src="{{ url_for('visitor_photo', vid=v.id) }}" alt="" loading="lazy"></td><td><b>{{ v.name }}</b><br><span class="muted small">+91 {{ v.mobile }}<br>{{ v.created_at|dt }}</span></td>
+<td>{{ v.meet_person }}<br><span class="muted small">{{ v.purpose }}</span></td><td>{{ vpill(v.status) }}</td><td class="small">{{ v.checkin_at|dt if v.checkin_at else '–' }}</td><td class="small">{{ v.checkout_at|dt if v.checkout_at else '–' }}</td><td><a href="{{ url_for('visitor_detail', vid=v.id) }}">Open</a></td></tr>
+{% else %}<tr><td colspan="7" class="muted">No visitor records match.</td></tr>{% endfor %}</table></div>{% endblock %}

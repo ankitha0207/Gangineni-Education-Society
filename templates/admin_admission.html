@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Admission details &mdash; {{ st.full_name }}</h1><span class="muted">{{ st.roll_no }} &middot; {{ st.programme }}</span></div>
+<form method="post" class="card" style="max-width:780px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="row"><div><label>Admission number *</label><input name="admission_no" required maxlength="40" value="{{ d.admission_no }}"></div>
+<div><label>Admission date</label><input type="date" name="admission_date" value="{{ d.admission_date or '' }}"></div>
+<div><label>Admission type *</label><select name="admission_type">{% for t in types %}<option {{ 'selected' if d.admission_type==t }}>{{ t }}</option>{% endfor %}</select></div>
+<div><label>Fee status *</label><select name="fee_status">{% for t in fees %}<option {{ 'selected' if d.fee_status==t }}>{{ t }}</option>{% endfor %}</select></div>
+<div><label>Previous institution</label><input name="previous_institution" maxlength="150" value="{{ d.previous_institution }}"></div>
+<div><label>Previous score / percentage</label><input name="previous_score" maxlength="30" value="{{ d.previous_score }}"></div></div>
+<label class="check"><input type="checkbox" name="documents_verified" {{ 'checked' if d.documents_verified }}> Original documents verified</label>
+<label>Remarks</label><textarea name="remarks" maxlength="500" style="min-height:80px">{{ d.remarks }}</textarea>
+<p><button class="btn">Save admission details</button> <a class="btn ghost" href="{{ url_for('admin_users', role='student') }}">Cancel</a></p></form>{% endblock %}

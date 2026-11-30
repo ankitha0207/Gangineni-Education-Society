@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>{{ LEVEL_NAME[me_level] }} &mdash; dashboard</h1><span class="muted">{{ me.full_name }}</span></div>
+<p class="muted">Complaints are reviewed in this order. You may respond, resolve, or escalate to the next authority.</p>
+{% from '_complaint.html' import chain %}{{ chain(me_level) }}
+<div class="cards">
+ <div class="card stat"><b>{{ stats.inbox }}</b><span>Waiting for your action</span></div>
+ <div class="card stat"><b>{{ stats.higher }}</b><span>Escalated above you</span></div>
+ <div class="card stat"><b>{{ stats.closed }}</b><span>Closed by you</span></div>
+ <div class="card stat"><b>{{ stats.total }}</b><span>All complaints</span></div></div>
+<div class="cols"><div><h2>Your inbox</h2>
+{% for c in inbox %}<div class="notice"><b>#{{ c.id }} {{ c.category }}</b> <span class="pill warn">{{ c.status }}</span><p>{{ c.full_name }} ({{ ROLE_LABEL[c.urole] }}): {{ c.description[:120] }}</p></div>{% else %}<p class="muted">No complaints are waiting for you.</p>{% endfor %}
+<a class="btn" href="{{ url_for('complaints') }}">Open complaint inbox</a></div>
+<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% endfor %}</div></div>{% endblock %}

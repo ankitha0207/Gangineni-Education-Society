@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% from '_visitor.html' import vcard %}{% block content %}
+<div class="page-head"><h1>Reception desk</h1><a class="btn" href="{{ url_for('visitor_new') }}">+ Register new visitor</a></div>
+<div class="cards">
+ <div class="card stat"><b>{{ cols['OTP Pending']|length }}</b><span>OTP pending</span></div>
+ <div class="card stat"><b>{{ cols['Awaiting Approval']|length }}</b><span>Awaiting Admin approval</span></div>
+ <div class="card stat"><b>{{ cols['Approved']|length }}</b><span>Approved &ndash; may enter</span></div>
+ <div class="card stat"><b>{{ cols['Checked In']|length }}</b><span>Inside now</span></div></div>
+{% for key,title,hint in [('Approved','Approved: allow entry','Admin has approved these visitors. Open one to record entry.'),('Checked In','Inside the campus','Open a visitor to record exit.'),('Awaiting Approval','Waiting for Admin approval','Entry is not allowed until the Admin approves.'),('OTP Pending','OTP verification pending','Enter the OTP the visitor received on their mobile.')] %}
+<h2>{{ title }}</h2><p class="muted small">{{ hint }}</p>
+<div class="vgrid">{% for v in cols[key] %}{{ vcard(v) }}{% else %}<p class="muted">None.</p>{% endfor %}</div><br>{% endfor %}
+<h2>Completed today</h2><div class="vgrid">{% for v in done %}{{ vcard(v) }}{% else %}<p class="muted">None yet.</p>{% endfor %}</div>
+<p><a class="btn ghost" href="{{ url_for('visitor_records') }}">All visitor records</a></p>{% endblock %}

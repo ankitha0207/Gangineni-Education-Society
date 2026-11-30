@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% from '_task.html' import status_pill, prio_pill %}{% block content %}
+<div class="page-head"><h1>Work assignment &amp; progress</h1><a class="btn" href="{{ url_for('admin_task_new') }}">Assign a task</a></div>
+<div class="cards" data-task-counts>{% for s in statuses %}<div class="card stat"><b data-count="{{ s }}">{{ counts[s] }}</b><span>{{ s }}</span></div>{% endfor %}</div>
+<div class="tabs"><a href="{{ url_for('admin_tasks', employee=esel) }}" class="{{ 'on' if not selected }}">All</a>{% for s in statuses %}<a href="{{ url_for('admin_tasks', status=s, employee=esel) }}" class="{{ 'on' if selected==s }}">{{ s }}</a>{% endfor %}</div>
+<form method="get" class="inline"><input type="hidden" name="status" value="{{ selected }}"><div><label>Employee</label><select name="employee"><option value="">All employees</option>{% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if esel==e.id }}>{{ e.full_name }}</option>{% endfor %}</select></div><button class="btn ghost sm">Filter</button></form>
+<p class="small muted">Status changes made by employees appear here automatically.</p>
+<div class="tablewrap" data-task-board><table><tr><th>Task</th><th>Employee</th><th>Priority</th><th>Deadline</th><th>Status</th><th style="width:16%">Progress</th><th></th></tr>
+{% for t in rows %}<tr><td><b>{{ t.title }}</b><br><span class="muted small">#{{ t.id }} &middot; assigned {{ t.assigned_date|dmy }}</span></td><td>{{ t.employee_name }}</td><td>{{ prio_pill(t.priority) }}</td>
+<td>{{ t.deadline|dmy }}{% if t.status in ('Assigned','Accepted','In Progress') and t.deadline < today %} <span class="pill bad">Overdue</span>{% endif %}</td>
+<td>{{ status_pill(t) }}{% if t.status=='Rejected' %}<br><span class="small muted">{{ t.rejection_reason or 'No reason given' }}</span>{% endif %}</td>
+<td><div class="bar task"><i data-task-progress="{{ t.id }}" style="width:{{ t.progress }}%"></i></div></td><td><a href="{{ url_for('admin_task_detail', tid=t.id) }}">Open</a></td></tr>
+{% else %}<tr><td colspan="7" class="muted">No tasks found.</td></tr>{% endfor %}</table></div>
+<span id="task-poll" data-url="{{ url_for('admin_tasks_status') }}" hidden></span>{% endblock %}

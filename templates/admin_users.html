@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Accounts</h1><a class="btn" href="{{ url_for('admin_user_new') }}">Add account</a></div>
+<p><a class="btn ghost sm" href="{{ url_for('admin_permissions') }}">Permissions</a> <a class="btn ghost sm" href="{{ url_for('admin_subjects') }}">Subjects</a> <a class="btn ghost sm" href="{{ url_for('admin_audit') }}">Activity log</a></p>
+<div class="tabs"><a href="{{ url_for('admin_users') }}" class="{{ 'on' if not role }}">All</a>{% for r in ['student','faculty','employee','receptionist','hr','ceo','chairman','admin'] %}<a href="{{ url_for('admin_users', role=r) }}" class="{{ 'on' if r==role }}">{{ ROLE_LABEL[r] }}</a>{% endfor %}</div>
+<div class="tablewrap"><table><tr><th>Name</th><th>Username</th><th>Role</th><th>Details</th><th>Status</th><th></th></tr>
+{% for u in rows %}<tr><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ ROLE_LABEL[u.role] }}</td><td class="small">{{ u.roll_no or '' }} {{ u.programme or u.department or '' }}</td>
+<td><span class="pill {{ 'ok' if u.active else 'bad' }}">{{ 'Active' if u.active else 'Disabled' }}</span></td>
+<td><a class="btn ghost sm" href="{{ url_for('admin_user_edit', uid=u.id) }}">Edit</a>
+{% if u.role=='student' %}<a class="btn ghost sm" href="{{ url_for('admin_admission', uid=u.id) }}">Admission</a>{% endif %}
+{% if u.role!='admin' %}<form class="plain" method="post" action="{{ url_for('admin_user_delete', uid=u.id) }}" data-confirm="Delete {{ u.full_name }} and all their records? This cannot be undone."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endblock %}

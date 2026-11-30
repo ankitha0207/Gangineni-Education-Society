@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><div><h1>Batch {{ batch.start_year }}–{{ batch.end_year }}</h1><span class="muted">Batch students and admissions</span></div>
+<a class="btn ghost" href="{{ url_for('admin_academic_years') }}">Academic batches</a></div>
+<form method="get" class="card">
+<div class="row"><div><label>Search by name, registration/roll number or programme</label><input name="q" value="{{ search }}" maxlength="80"></div>
+<div><label>Programme</label><select name="course"><option value="">All programmes</option>{% for p in courses %}<option value="{{ p }}" {{ 'selected' if p==course }}>{{ p }}</option>{% endfor %}</select></div></div>
+<p><button class="btn">Filter</button> <a class="btn ghost" href="{{ url_for('admin_batch_students', batch_id=batch.id) }}">Clear</a>
+<a class="btn ghost" href="{{ url_for('admin_batch_report', batch_id=batch.id, q=search, course=course) }}">Download CSV report</a></p></form>
+<h2>Current student accounts</h2><div class="tablewrap"><table><tr><th>Name</th><th>Roll number</th><th>Programme</th><th>Admission date</th></tr>
+{% for s in current_rows %}<tr><td>{{ s.full_name }}</td><td>{{ s.registration_number }}</td><td>{{ s.programme }}</td><td>{{ s.admission_date or '—' }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No current student accounts match this batch and filter.</td></tr>{% endfor %}</table></div>
+<h2>Admission registrations</h2><div class="tablewrap"><table><tr><th>Name</th><th>Registration number</th><th>Programme</th><th>Admission date</th><th>Status</th></tr>
+{% for s in admission_rows %}<tr><td>{{ s.full_name }}</td><td><span class="regcode">{{ s.registration_number or '—' }}</span></td><td>{{ s.programme }}</td><td>{{ s.admission_date }}</td><td>{{ s.record_type }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No admission registrations match this batch and filter.</td></tr>{% endfor %}</table></div>
+{% endblock %}

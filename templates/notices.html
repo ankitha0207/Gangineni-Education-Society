@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Notice Board</h1>{% if perms.notices %}<a class="btn" href="{{ url_for('notice_form') }}">Publish notice</a>{% endif %}</div>
+<div class="tabs"><a href="{{ url_for('notices') }}" class="{{ 'on' if not cat }}">All</a>{% for c in cats %}<a href="{{ url_for('notices', category=c) }}" class="{{ 'on' if c==cat }}">{{ c }}</a>{% endfor %}</div>
+{% for n in rows %}<article class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><p>{{ n.body }}</p>
+<span class="muted small">{{ n.created_at|dt }}{% if n.author %} &middot; {{ n.author }}{% endif %}</span>
+{% if perms.notices %}<div style="margin-top:.6rem"><a class="btn ghost sm" href="{{ url_for('notice_form', nid=n.id) }}">Edit</a>
+<form class="plain" method="post" action="{{ url_for('notice_delete', nid=n.id) }}" data-confirm="Delete this notice?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form></div>{% endif %}</article>
+{% else %}<p class="muted">No notices to show.</p>{% endfor %}{% endblock %}

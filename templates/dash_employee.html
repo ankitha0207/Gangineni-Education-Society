@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Employee dashboard</h1><span class="muted">{{ me.full_name }}{% if e and e.designation %} &middot; {{ e.designation }}{% endif %}</span></div>
+<div class="chips"><b>Your access:</b>
+ {% for k,l in [('admissions','Student admissions'),('academics','Academic details'),('contact','Contact details')] %}<span class="pill {{ 'ok' if perms[k] else 'bad' }}">{{ l }}: {{ 'Allowed' if perms[k] else 'Not allowed' }}</span>{% endfor %}</div>
+<div class="card"><h2 style="margin-top:0">My work assignments</h2><div class="chips">
+<span class="pill warn">Waiting for your response: {{ tasks['Assigned'] }}</span><span class="pill info">Accepted: {{ tasks['Accepted'] }}</span><span class="pill info">In progress: {{ tasks['In Progress'] }}</span><span class="pill ok">Completed: {{ tasks['Completed'] }}</span></div>
+<p><a class="btn sm" href="{{ url_for('employee_tasks') }}">Open my tasks</a></p></div>
+{% if perms.admissions %}
+<div class="cards"><div class="card stat"><b>{{ stats.students }}</b><span>Students</span></div><div class="card stat"><b>{{ stats.admitted }}</b><span>Admission records</span></div><div class="card stat"><b>{{ stats.pending_fee }}</b><span>Fee not fully paid</span></div></div>
+<div class="qa"><a href="{{ url_for('employee_admissions') }}"><b>Manage admissions</b><span>Submit enquiries, documents and admission progress ({{ stats.admission_requests }} submitted)</span></a>
+<a href="{{ url_for('employee_students') }}"><b>Student records</b><span>Search and open student profiles and admission details</span></a>
+<a href="{{ url_for('complaints') }}"><b>Complaint box</b><span>Submit a complaint or suggestion</span></a></div>
+<div class="cols"><div><h2>My recent registrations</h2><div class="tablewrap"><table><tr><th>Registration code</th><th>Student</th><th>Course</th></tr>
+{% for r in my_regs %}<tr><td><span class="regcode">{{ r.reg_code }}</span></td><td>{{ r.student_name }}</td><td>{{ r.course }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No registrations yet.</td></tr>{% endfor %}</table></div>
+<h2>Recent admissions</h2><div class="tablewrap"><table><tr><th>Student</th><th>Programme</th><th>Admission no.</th></tr>
+{% for r in recent %}<tr><td><a href="{{ url_for('employee_student', uid=r.id) }}">{{ r.full_name }}</a></td><td>{{ r.programme }}</td><td>{{ r.admission_no }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No admission records yet.</td></tr>{% endfor %}</table></div></div>
+<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% endfor %}</div></div>
+{% else %}<div class="card"><p>You do not have permission to view student admission details yet. Please ask the Admin to grant access.</p></div>{% endif %}{% endblock %}

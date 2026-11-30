@@ -1,0 +1,50 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Student admissions</h1><a class="btn ghost" href="{{ url_for('dashboard') }}">Dashboard</a></div>
+<form method="post" enctype="multipart/form-data" class="card">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>Register student admission</h2><p class="small muted">A registration code is generated automatically once the admission fee is accepted.</p>
+<div class="row">
+<div><label>Student full name *</label><input name="student_name" required maxlength="100"></div>
+<div><label>Date of birth</label><input type="date" name="dob"></div>
+<div><label>Gender</label><select name="gender"><option value="">Not specified</option><option>Female</option><option>Male</option><option>Other</option></select></div>
+<div><label>Student phone *</label><input name="phone" type="tel" required maxlength="20" pattern="[0-9+() -]{10,20}"></div>
+<div><label>Email</label><input name="email" type="email" maxlength="120"></div>
+<div><label>Course / programme *</label><input name="course" required maxlength="100" list="pl"><datalist id="pl">{% for p in programme_names() %}<option>{{ p }}</option>{% endfor %}</datalist></div>
+<div><label>Admission batch *</label><select name="batch_id" required>{% for b in batches %}<option value="{{ b.id }}" {{ 'selected' if b.id==selected_batch_id }}>{{ b.start_year }}–{{ b.end_year }}</option>{% endfor %}</select></div>
+<div><label>Admission fee (₹) *</label><input name="admission_fee" required inputmode="decimal" maxlength="15" autocomplete="off"></div>
+<div><label>Admission date *</label><input name="admission_date" type="date" required value="{{ today }}"></div>
+<div><label>Guardian name</label><input name="guardian_name" maxlength="100"></div>
+<div><label>Guardian phone</label><input name="guardian_phone" type="tel" maxlength="20"></div>
+<div><label>Previous institution</label><input name="previous_institution" maxlength="150"></div>
+<div><label>Address</label><input name="address" maxlength="300"></div>
+</div>
+<label>Admission documents (PDF, JPG or PNG; up to 5 files, max 8 MB each)</label>
+<input type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple>
+<label>Notes</label><textarea name="notes" maxlength="1000"></textarea>
+<p><button class="btn">Register student</button></p></form>
+<h2>My submitted admissions</h2>
+{% for a in rows %}<article class="card">
+<div class="page-head" id="reg-{{ a.id }}"><h3>#{{ a.id }} &middot; {{ a.student_name }}{% if a.reg_code %} &middot; <span class="regcode">{{ a.reg_code }}</span>{% endif %}</h3><span class="pill {{ 'ok' if a.status=='Approved' else 'bad' if a.status=='Rejected' else 'warn' }}">{{ a.status }}</span></div>
+<p class="small muted">{{ a.course }}{% if a.batch_start_year %} &middot; Batch {{ a.batch_start_year }}–{{ a.batch_end_year }}{% endif %} &middot; {{ a.phone }} &middot; Submitted {{ a.created_at|dt }}{% if a.admission_fee_paise is not none %} &middot; Admission fee {{ a.admission_fee_paise|inr }}{% endif %}</p>
+<p>{{ a.address }} {% if a.notes %}<br>{{ a.notes }}{% endif %}</p>
+{% if a.documents %}<p>Documents:
+{% for d in a.documents %}<a href="{{ url_for('admission_document', aid=a.id, did=d.id) }}">{{ d.original_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if a.status in statuses %}<form method="post" action="{{ url_for('employee_admission_status', aid=a.id) }}" class="inline">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Progress</label><select name="status" required>
+{% for status in statuses %}<option value="{{ status }}" {{ 'selected' if status==a.status }}>{{ status }}</option>{% endfor %}</select></div>
+<div><label>Update note</label><input name="note" maxlength="500"></div><button class="btn sm">Update</button></form>{% endif %}
+{% if a.reg_code %}<div class="billbox"><h4 style="margin:0 0 .4rem">Admission Bills &amp; Receipts <span class="regcode small">({{ a.reg_code }})</span></h4>
+{% if a.payments %}<div class="tablewrap"><table><tr><th>Type</th><th>File</th><th>Amount</th><th>Reference</th><th>Uploaded</th><th>Verification</th></tr>
+{% for p in a.payments %}<tr><td>{{ p.doc_type }}</td><td><a href="{{ url_for('payment_document', aid=a.id, pid=p.id) }}">{{ p.original_name }}</a></td><td>{{ p.amount_paise|inr }}</td><td>{{ p.reference or '—' }}</td><td class="small">{{ p.uploaded_at|dt }}</td>
+<td><span class="pill {{ 'ok' if p.verification=='Verified' else 'bad' if p.verification=='Rejected' else 'warn' }}">{{ p.verification }}</span>{% if p.verify_note %}<br><span class="small muted">{{ p.verify_note }}</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted small">No bills or receipts uploaded yet.</p>{% endif %}
+<form method="post" action="{{ url_for('employee_payment_upload', aid=a.id) }}" enctype="multipart/form-data" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div><label>Document type</label><select name="doc_type">{% for t in doc_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+<div><label>Amount (₹, optional)</label><input name="amount" inputmode="decimal" maxlength="15"></div>
+<div><label>Reference / receipt no.</label><input name="reference" maxlength="120"></div>
+<div><label>Files (PDF, JPG, PNG)</label><input type="file" name="files" multiple required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></div>
+<button class="btn sm">Upload</button></form><p class="small muted">Add another receipt each time the student makes a further payment. Uploaded files are kept permanently.</p></div>{% endif %}
+<details class="hist"><summary>Admission activity history</summary><ul class="timeline">
+{% for h in a.history %}<li><b>{{ h.to_status }}</b> &middot; {{ h.actor_label }} &middot; {{ h.created_at|dt }}{% if h.note %}<p>{{ h.note }}</p>{% endif %}</li>{% endfor %}
+</ul></details></article>
+{% else %}<p class="muted">No admission enquiries submitted yet.</p>{% endfor %}
+{% endblock %}

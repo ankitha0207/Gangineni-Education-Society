@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Class report #{{ a.id }}</h1><span class="pill {{ 'bad' if a.verification=='Rejected' else 'ok' }}">{{ 'Submitted' if a.verification=='Pending' else a.verification }}</span></div>
+<div class="cols"><div class="card"><a href="{{ url_for('faculty_attendance_photo', aid=a.id) }}" target="_blank" rel="noopener"><img class="bigphoto" src="{{ url_for('faculty_attendance_photo', aid=a.id) }}" alt="Classroom photograph"></a></div>
+<div class="card"><dl class="kv"><dt>Faculty</dt><dd>{{ a.full_name }}</dd><dt>Date</dt><dd>{{ a.day|dmy }}</dd><dt>Attendance time</dt><dd>{{ a.marked_at|dt }}</dd><dt>Session</dt><dd>{{ a.session_name or 'Legacy record' }} &middot; {{ a.class_time }}</dd>
+<dt>Subject</dt><dd>{{ a.subject_text }}</dd><dt>Topic</dt><dd>{{ a.topic }}</dd><dt>Class details</dt><dd>{{ a.class_details }}</dd></dl>
+<h3>Linked student attendance</h3><div class="tablewrap"><table><tr><th>Roll</th><th>Student</th><th>Status</th><th>Recorded</th></tr>
+{% for s in students %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td>{{ 'Present' if s.status=='P' else 'Absent' }}</td><td>{{ s.marked_at|dt }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Student attendance has not been submitted for this class session.</td></tr>{% endfor %}</table></div>
+<p class="muted small">Admin access is read-only. Faculty submissions are not held for approval.</p>
+<p><a class="btn ghost" href="{{ url_for('admin_faculty_attendance') }}">Back to monitoring</a></p></div></div>{% endblock %}

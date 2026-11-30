@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Library reports</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<h2>Inventory</h2><div class="tablewrap"><table><tr><th>Book</th><th>Author</th><th>Publisher</th><th>Category</th><th>ISBN</th><th>Total</th><th>Available</th><th>Issued</th><th>Damaged</th></tr>
+{% for b in books %}<tr><td>{{ b.title }}</td><td>{{ b.author }}</td><td>{{ b.publisher }}</td><td>{{ b.category }}</td><td>{{ b.isbn or '—' }}</td>
+<td>{{ b.total_quantity }}</td><td>{{ b.available_quantity }}</td><td>{{ b.total_quantity-b.available_quantity-b.damaged_quantity }}</td><td>{{ b.damaged_quantity }}</td></tr>
+{% else %}<tr><td colspan="9" class="muted">No inventory records.</td></tr>{% endfor %}</table></div>
+<h2>Borrowing and return history</h2><div class="tablewrap"><table><tr><th>Book</th><th>Student</th><th>Issued</th><th>Due</th><th>Returned</th><th>Condition</th></tr>
+{% for l in loans %}<tr><td>{{ l.book_title }}</td><td>{{ l.student_name }} ({{ l.student_id }})</td><td>{{ l.issued_at|dt }}</td>
+<td>{{ l.due_at|dmy if l.due_at else '—' }}{% if l.due_at and l.due_at < today and not l.returned_at %} <span class="pill bad">Overdue</span>{% endif %}</td>
+<td>{{ l.returned_at|dt if l.returned_at else 'Pending' }}</td><td>{{ l.return_condition }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No book issues recorded.</td></tr>{% endfor %}</table></div>{% endblock %}

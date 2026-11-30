@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Admission bills &amp; receipts</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<form method="get" class="card inline"><div><label>Search student name or registration code</label><input name="q" value="{{ q }}" maxlength="60" placeholder="e.g. 27BSCAG001 or student name"></div>
+<div><label>Verification</label><select name="status"><option value="">All</option>{% for v in vstat %}<option {{ 'selected' if v==ver }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label>Type</label><select name="type"><option value="">All</option>{% for t in types %}<option {{ 'selected' if t==typ }}>{{ t }}</option>{% endfor %}</select></div><button class="btn">Search</button></form>
+<p class="muted small">{{ pending }} document(s) waiting for verification.</p>
+<div class="tablewrap"><table><tr><th>Registration code</th><th>Student</th><th>Document</th><th>Amount</th><th>Uploaded</th><th>Verification</th></tr>
+{% for p in rows %}<tr><td><span class="regcode">{{ p.reg_code }}</span><br><a class="small" href="{{ url_for('admin_bills_student', aid=p.admission_id) }}">Full history</a></td><td>{{ p.student_name }}<br><span class="muted small">{{ p.course }}</span></td>
+<td><b>{{ p.doc_type }}</b><br><a href="{{ url_for('payment_document', aid=p.admission_id, pid=p.id) }}">{{ p.original_name }}</a>{% if p.reference %}<br><span class="muted small">Ref: {{ p.reference }}</span>{% endif %}</td><td>{{ p.amount_paise|inr }}</td>
+<td class="small">{{ p.uploaded_at|dt }}<br>{{ p.employee_name or '—' }}</td>
+<td><span class="pill {{ 'ok' if p.verification=='Verified' else 'bad' if p.verification=='Rejected' else 'warn' }}">{{ p.verification }}</span>{% if p.verified_at %}<br><span class="small muted">{{ p.verifier_name }} &middot; {{ p.verified_at|dt }}</span>{% endif %}
+<form method="post" action="{{ url_for('admin_bill_verify', pid=p.id) }}" class="inline" style="margin-top:.4rem"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="note" maxlength="300" placeholder="Note (needed to reject)" value="{{ p.verify_note }}">
+<button class="btn sm" name="decision" value="Verified">Verify</button><button class="btn ghost sm" name="decision" value="Rejected">Reject</button></form></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No documents found.</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220" role="img" aria-label="GES logo">
+  <path d="M100 6 186 34v76c0 52-36 84-86 104C50 194 14 162 14 110V34z" fill="#7a0a45"/>
+  <path d="M100 18 175 41v69c0 45-31 73-75 91-44-18-75-46-75-91V41z" fill="none" stroke="#f5a623" stroke-width="3"/>
+  <path d="M52 92c16-8 34-8 48 2 14-10 32-10 48-2v50c-16-8-34-8-48 2-14-10-32-10-48-2z" fill="#fff"/>
+  <path d="M100 94v50" stroke="#c62f4a" stroke-width="3"/>
+  <circle cx="100" cy="64" r="11" fill="#f5a623"/>
+  <path d="M100 48v-8M100 88v-8M84 64h-8M124 64h-8" stroke="#f5a623" stroke-width="3" stroke-linecap="round"/>
+  <text x="100" y="178" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="30" fill="#fff" letter-spacing="4">GES</text>
+</svg>

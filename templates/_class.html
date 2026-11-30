@@ -1,0 +1,6 @@
+{% macro year_tabs(url_ep, prog, years, year, counts, extra=none) %}<div class="tabs">
+<a href="{{ url_for(url_ep, programme=prog) }}" class="{{ 'on' if not year }}">All years</a>
+{% for y in years %}<a href="{{ url_for(url_ep, programme=prog, year=y) }}" class="{{ 'on' if y==year }}">{{ y|yearname }}{% if counts %} ({{ counts.get(y, 0) }}){% endif %}</a>{% endfor %}</div>{% endmacro %}
+{% macro overview_cards(overview, ep) %}<div class="cards">{% for p, ys in overview %}<div class="card"><h3>{{ p }}</h3>
+<div class="tabs">{% for y, n in ys %}<a href="{{ url_for(ep, programme=p, year=y) }}">{{ y|yearname }} <span class="muted">({{ n }})</span></a>{% endfor %}</div>
+<a class="small" href="{{ url_for(ep, programme=p) }}">Open all years of {{ p }}</a></div>{% else %}<p class="muted">No programmes yet.</p>{% endfor %}</div>{% endmacro %}

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% from '_complaint.html' import timeline, chain, status_pill with context %}{% block content %}
+<div class="page-head"><h1>{{ 'Complaint Box &mdash; all complaints'|safe if view=='admin' else LEVEL_NAME[my_level] ~ ' — complaints' }}</h1></div>
+{% if view=='admin' %}
+<div class="tabs"><a href="{{ url_for('complaints') }}" class="{{ 'on' if not st and not lvl }}">All</a>
+{% for s in ['Pending','In Review','Escalated','Resolved','Rejected'] %}<a href="{{ url_for('complaints', status=s) }}" class="{{ 'on' if s==st }}">{{ s }}</a>{% endfor %}
+{% for n,l in LEVEL_NAME.items() %}<a href="{{ url_for('complaints', level=n) }}" class="{{ 'on' if n==lvl }}">With {{ l }}</a>{% endfor %}</div>
+{% else %}{{ chain(my_level) }}
+<div class="tabs"><a href="{{ url_for('complaints', view='inbox') }}" class="{{ 'on' if view=='inbox' }}">Needs my action</a>
+<a href="{{ url_for('complaints', view='escalated') }}" class="{{ 'on' if view=='escalated' }}">Escalated above me</a>
+<a href="{{ url_for('complaints', view='closed') }}" class="{{ 'on' if view=='closed' }}">Closed by me</a></div>{% endif %}
+{% for c in rows %}<div class="card"><b>#{{ c.id }} &middot; {{ c.category }}</b> {{ status_pill(c.status) }} <span class="pill info">With {{ LEVEL_NAME[c.level] }}</span>
+<p class="muted small">From {{ c.full_name }} ({{ ROLE_LABEL[c.urole] }}) &middot; {{ c.created_at|dt }}</p>
+<p style="white-space:pre-line">{{ c.description }}</p>
+{% if c.status in OPEN and (view=='admin' or c.level==my_level) %}
+<form method="post" action="{{ url_for('complaint_action', cid=c.id) }}" class="actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label style="margin-top:0">Your note / response</label><textarea name="note" maxlength="3000" placeholder="Write a response, the resolution, or the reason for escalating"></textarea>
+<div class="btnrow"><button class="btn" name="action" value="respond">Respond</button><button class="btn ok" name="action" value="resolve">Resolve</button>
+{% if c.level<3 %}<button class="btn ghost" name="action" value="escalate">Escalate to {{ LEVEL_NAME[c.level+1] }}</button>{% endif %}
+<button class="btn red" name="action" value="reject">Close (not actionable)</button></div></form>{% endif %}
+<details class="hist"><summary>History ({{ hist[c.id]|length }})</summary>{{ timeline(hist[c.id]) }}</details></div>
+{% else %}<p class="muted">Nothing to show here.</p>{% endfor %}{% endblock %}

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}{% from '_visitor.html' import vpill %}
+{% block content %}
+{% if v.status in ('OTP Pending','Awaiting Approval') %}<meta http-equiv="refresh" content="25">{% endif %}
+<div class="page-head"><h1>Visitor #{{ v.id }}</h1>{{ vpill(v.status) }}</div>
+{% set order = ['OTP Pending','Awaiting Approval','Approved','Checked In','Checked Out'] %}
+{% set labels = ['OTP verification','Admin approval','Entry allowed','Inside','Exited'] %}
+{% set idx = order.index(v.status) if v.status in order else -1 %}
+<div class="steps">{% for s in order %}<div class="{{ 'bad' if v.status in ('Rejected','Cancelled') and loop.index0==1 else 'done' if idx>loop.index0 else 'now' if idx==loop.index0 }}">{{ labels[loop.index0] }}</div>{% endfor %}</div>
+{% if v.status in ('Rejected','Cancelled') %}<div class="flash err">This request is {{ v.status|lower }}. Entry is not permitted.{% if v.decision_note %} Reason: {{ v.decision_note }}{% endif %}</div>{% endif %}
+<div class="cols"><div class="card"><img class="bigphoto" src="{{ url_for('visitor_photo', vid=v.id) }}" alt="Visitor photograph">
+<dl class="kv" style="margin-top:1rem"><dt>Name</dt><dd>{{ v.name }}</dd><dt>Mobile</dt><dd>+91 {{ v.mobile }}</dd><dt>To meet</dt><dd>{{ v.meet_person }}</dd><dt>Purpose</dt><dd>{{ v.purpose }}</dd>
+<dt>Registered</dt><dd>{{ v.created_at|dt }}</dd>{% if v.verified_at %}<dt>OTP verified</dt><dd>{{ v.verified_at|dt }}</dd>{% endif %}
+{% if v.decided_at %}<dt>Admin decision</dt><dd>{{ v.status if v.status in ('Approved','Rejected') else 'Approved' }}{% if decided_by %} by {{ decided_by }}{% endif %}, {{ v.decided_at|dt }}</dd>{% endif %}
+{% if v.checkin_at %}<dt>Entry</dt><dd>{{ v.checkin_at|dt }}</dd>{% endif %}{% if v.checkout_at %}<dt>Exit</dt><dd>{{ v.checkout_at|dt }}</dd>{% endif %}</dl></div>
+<div>
+{% if me.role=='receptionist' %}
+ {% if v.status=='OTP Pending' %}<div class="card"><h2>Verify OTP</h2><p class="muted small">Ask the visitor for the 6-digit OTP sent to +91 {{ v.mobile }}. Valid for {{ minutes }} minutes; {{ v.otp_sends }} of 3 sends used.</p>
+  {% if demo %}<div class="demo"><b>Demo mode:</b> no SMS gateway is configured, so the OTP is shown here for testing only: <b class="otp">{{ demo.otp }}</b></div>{% endif %}
+  <form method="post" action="{{ url_for('visitor_verify', vid=v.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label for="o">OTP</label><input id="o" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus><p><button class="btn">Verify OTP</button></p></form>
+  <form method="post" action="{{ url_for('visitor_resend', vid=v.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Resend OTP</button></form></div>{% endif %}
+ {% if v.status=='Awaiting Approval' %}<div class="card"><h2>Waiting for Admin approval</h2><p>OTP verified. The Admin has been asked to approve this visit. <b>Do not allow entry yet.</b> This page refreshes automatically.</p></div>{% endif %}
+ {% if v.status=='Approved' %}<div class="card" style="--c:#12805f"><h2>Approved</h2><p>The Admin has approved this visit. You may allow entry.</p><form method="post" action="{{ url_for('visitor_checkin', vid=v.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ok">Record entry (check-in)</button></form></div>{% endif %}
+ {% if v.status=='Checked In' %}<div class="card"><h2>Visitor is inside</h2><form method="post" action="{{ url_for('visitor_checkout', vid=v.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">Record exit (check-out)</button></form></div>{% endif %}
+ {% if v.status in ('OTP Pending','Awaiting Approval','Approved') %}<form method="post" action="{{ url_for('visitor_cancel', vid=v.id) }}" data-confirm="Cancel this visitor request?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Cancel request</button></form>{% endif %}
+{% endif %}
+{% if me.role=='admin' and v.status=='Awaiting Approval' %}<div class="card"><h2>Approve this visit?</h2>
+<form method="post" action="{{ url_for('visitor_decision', vid=v.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label>Note (required if rejecting)</label><input name="note" maxlength="300">
+<div class="btnrow"><button class="btn ok" name="decision" value="approve">Approve</button><button class="btn red" name="decision" value="reject">Reject</button></div></form></div>{% endif %}
+<p><a class="btn ghost" href="{{ url_for('dashboard') if me.role=='receptionist' else url_for('admin_visitors') }}">Back</a></p></div></div>{% endblock %}

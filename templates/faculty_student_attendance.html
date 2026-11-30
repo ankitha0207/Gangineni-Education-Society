@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% from '_class.html' import year_tabs, overview_cards %}{% from '_m.html' import bar, prog_tabs %}{% block content %}
+<div class="page-head"><h1>Integrated class &amp; student attendance{% if prog and year %} &middot; {{ prog }} &middot; {{ year|yearname }}{% if section %} &middot; Section {{ section }}{% endif %}{% endif %}</h1><a class="btn ghost" href="{{ url_for('faculty_attendance') }}">Record class attendance</a></div>
+{% if step == 0 %}
+<div class="card"><p>Complete <b>Mark My Attendance</b>, including a session, subject, topic and classroom photograph, before student attendance is available.</p><a class="btn" href="{{ url_for('faculty_attendance') }}">Mark My Attendance</a></div>
+{% elif step == 1 %}
+<p class="muted">Step 1 &ndash; choose the programme and academic year. Then you will see only the classes and students of that programme and year.</p>
+{{ overview_cards(overview, 'faculty_student_attendance') }}
+{% if others %}<h2>Classes recorded without a catalogue subject</h2><p class="muted small">These cannot load a student roster because no programme / year is attached.</p>
+<div class="tablewrap"><table><tr><th>Date</th><th>Subject / topic</th><th>Class</th></tr>{% for a in others %}<tr><td>{{ a.day|dmy }}</td><td>{{ a.subject_text }}<br><span class="muted small">{{ a.topic }}</span></td><td>{{ a.class_details }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% else %}
+<div class="tabs"><a href="{{ url_for('faculty_student_attendance') }}">&larr; Change programme</a></div>
+{{ year_tabs('faculty_student_attendance', prog, years, year, counts) }}
+{% if sections %}<div class="tabs"><span class="muted small">Section:</span>
+<a href="{{ url_for('faculty_student_attendance', programme=prog, year=year) }}" class="{{ 'on' if not section }}">All sections</a>
+{% for sc in sections %}<a href="{{ url_for('faculty_student_attendance', programme=prog, year=year, section=sc) }}" class="{{ 'on' if sc==section }}">{{ sc }}</a>{% endfor %}</div>{% endif %}
+<p class="muted">Choose a submitted class session below to mark that class roster. Each session has a separate student attendance record.</p>
+<h2>My classes &ndash; {{ prog }}, {{ year|yearname }}</h2>
+<div class="tablewrap"><table><tr><th>Date / session</th><th>Subject / topic</th><th>Class</th><th>Student records</th><th></th></tr>
+{% for a in rows %}<tr><td>{{ a.day|dmy }}<br><b>{{ a.session_name or 'Legacy record' }}</b><br><span class="muted small">{{ a.class_time }}</span></td>
+<td><b>{{ a.subject_text }}</b><br><span class="muted small">{{ a.topic }}</span></td><td>{{ a.class_details }}</td>
+<td>{{ a.marked_count }}</td><td><a class="btn sm" href="{{ url_for('faculty_class_students', aid=a.id) }}">{{ 'View submitted attendance' if a.marked_count else 'Mark student attendance' }}</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">No class recorded yet for {{ prog }}, {{ year|yearname }}. Submit your class attendance to enable student attendance.</td></tr>{% endfor %}</table></div>
+<h2 style="margin-top:1.4rem">Students &ndash; {{ prog }}, {{ year|yearname }}{% if section %}, Section {{ section }}{% endif %}</h2>
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th>Sec.</th><th style="width:30%">Overall attendance</th><th></th></tr>
+{% for s in students %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td>{{ s.section }}</td><td>{{ bar(s.overall) }}</td><td><a href="{{ url_for('attendance_detail', uid=s.id) }}">Details</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">No students in this class.</td></tr>{% endfor %}</table></div>
+{% endif %}{% endblock %}

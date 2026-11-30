@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Register a visitor</h1></div>
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:760px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="row"><div><label for="n">Visitor name *</label><input id="n" name="name" required maxlength="150" value="{{ d.name }}"></div>
+<div><label for="m">Mobile number *</label><input id="m" name="mobile" required inputmode="tel" maxlength="16" placeholder="10-digit mobile" value="{{ d.mobile }}"></div>
+<div><label for="w">Person to meet *</label><input id="w" name="meet_person" required maxlength="150" list="staff" value="{{ d.meet_person }}"><datalist id="staff">{% for s in staff %}<option value="{{ s }}">{% endfor %}</datalist></div>
+<div><label for="p">Purpose of visit *</label><input id="p" name="purpose" required maxlength="150" value="{{ d.purpose }}"></div></div>
+<label>Visitor photograph *</label>
+<div class="camera" data-camera><input type="file" name="photo" accept="image/jpeg,image/png" capture="user" required>
+<div class="btnrow"><button type="button" class="btn ghost sm" data-cam-start>Use webcam</button></div>
+<div class="cam-live" hidden><video autoplay playsinline muted></video><div class="btnrow"><button type="button" class="btn sm" data-cam-snap>Capture photo</button><button type="button" class="btn ghost sm" data-cam-stop>Cancel</button></div></div>
+<img class="cam-preview" alt="Photo preview" hidden></div>
+<p class="hint">An OTP will be sent to the visitor's mobile. After it is verified, the request goes to the Admin for approval. Entry is allowed only after approval.</p>
+<p><button class="btn">Register &amp; send OTP</button> <a class="btn ghost" href="{{ url_for('dashboard') }}">Cancel</a></p></form>{% endblock %}

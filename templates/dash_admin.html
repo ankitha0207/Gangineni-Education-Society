@@ -1,0 +1,36 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Admin dashboard</h1><a class="btn" href="{{ url_for('admin_user_new') }}">Add account</a></div>
+<div class="cards">
+ <div class="card stat"><b>{{ stats.students }}</b><span>Students</span></div>
+ <div class="card stat"><b>{{ stats.faculty }}</b><span>Faculty</span></div>
+ <div class="card stat"><b>{{ stats.open_c }}</b><span>Open complaints</span></div>
+ <div class="card stat"><b>{{ stats.visitors }}</b><span>Visitors awaiting approval</span></div>
+ <div class="card stat"><b>{{ stats.facatt }}</b><span>Faculty records to verify</span></div>
+ <div class="card stat"><b>{{ stats.admissions }}</b><span>Employee admissions pending review</span></div>
+ <div class="card stat"><b>{{ stats.library_loans }}</b><span>Books currently issued</span></div>
+ <div class="card stat"><b>{{ stats.hostel_out }}</b><span>Students currently outside</span></div>
+ <div class="card stat"><b>{{ stats.tasks_open }}</b><span>Open employee tasks</span></div>
+ <div class="card stat"><b>{{ stats.tasks_rejected }}</b><span>Tasks rejected by employees</span></div>
+ <div class="card stat"><b>{{ stats.registrations }}</b><span>Student registrations</span></div>
+ <div class="card stat"><b>{{ stats.bills_pending }}</b><span>Bills / receipts to verify</span></div></div>
+<div class="qa">
+ <a href="{{ url_for('admin_visitors') }}"><b>Visitor approvals {% if stats.visitors %}<span class="badge">{{ stats.visitors }}</span>{% endif %}</b><span>Approve or reject visitor requests</span></a>
+ <a href="{{ url_for('admin_faculty_attendance') }}"><b>Faculty attendance {% if stats.facatt %}<span class="badge">{{ stats.facatt }}</span>{% endif %}</b><span>Monitor and download class photos and reports (read-only)</span></a>
+ <a href="{{ url_for('complaints') }}"><b>Complaints</b><span>Monitor the escalation chain</span></a>
+ <a href="{{ url_for('admin_admission_requests') }}"><b>Admissions</b><span>Employee-wise admission review and history</span></a>
+ <a href="{{ url_for('admin_academic_years') }}"><b>Academic years &amp; batches</b><span>Manage cohorts, registration formats and batch-wise reports</span></a>
+ <a href="{{ url_for('admin_student_attendance') }}"><b>Student attendance</b><span>Monitor and download linked session-wise class and student records (read-only)</span></a>
+ <a href="{{ url_for('admin_library') }}"><b>Library</b><span>Inventory and borrowing reports</span></a>
+ <a href="{{ url_for('admin_hostels') }}"><b>Hostels</b><span>Attendance, outings and pending returns</span></a>
+ <a href="{{ url_for('admin_tasks') }}"><b>Work assignment {% if stats.tasks_rejected %}<span class="badge">{{ stats.tasks_rejected }}</span>{% endif %}</b><span>Assign tasks and monitor progress</span></a>
+ <a href="{{ url_for('admin_fee_limits') }}"><b>Admission fee limits</b><span>Minimum and maximum fee (Admin only)</span></a>
+ <a href="{{ url_for('admin_bills') }}"><b>Bills &amp; receipts {% if stats.bills_pending %}<span class="badge">{{ stats.bills_pending }}</span>{% endif %}</b><span>Search, verify and download</span></a>
+ <a href="{{ url_for('admin_programmes') }}"><b>Programmes</b><span>Year-wise classification</span></a>
+ <a href="{{ url_for('admin_home') }}"><b>All admin tools</b><span>Accounts, permissions, admissions, log</span></a></div>
+<div class="cols"><div><h2>Complaints awaiting action</h2>
+{% for c in pending %}<div class="notice"><b>{{ c.category }}</b> <span class="pill warn">{{ c.status }}</span> <span class="pill info">With {{ LEVEL_NAME[c.level] }}</span><p>{{ c.full_name }} ({{ ROLE_LABEL[c.role] }}): {{ c.description[:110] }}</p></div>{% else %}<p class="muted">Nothing pending.</p>{% endfor %}
+<a href="{{ url_for('complaints') }}">Manage complaints</a></div>
+<div><h2>Latest registration codes</h2><div class="tablewrap"><table><tr><th>Code</th><th>Student</th><th>Fee</th><th>By</th></tr>
+{% for r in recent_regs %}<tr><td><span class="regcode">{{ r.reg_code }}</span></td><td>{{ r.student_name }}</td><td>{{ r.admission_fee_paise|inr }}</td><td class="small">{{ r.employee_name }}</td></tr>{% else %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}</table></div>
+<h2>Recent activity</h2><div class="tablewrap"><table><tr><th>When</th><th>Who</th><th>Action</th></tr>
+{% for l in log %}<tr><td class="small">{{ l.created_at|dt }}</td><td class="small">{{ l.actor }}</td><td class="small">{{ l.action }}</td></tr>{% endfor %}</table></div></div></div>{% endblock %}

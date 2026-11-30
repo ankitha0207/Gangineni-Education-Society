@@ -1,0 +1,4 @@
+{% macro timeline(items) %}<ol class="timeline">{% for e in items %}<li><b>{{ e.action }}</b>{% if e.action=='Escalated' %} <span class="muted">&rarr; {{ LEVEL_NAME[e.to_level] }}</span>{% endif %}
+<div class="muted small">{{ e.actor_label }} &middot; {{ e.created_at|dt }}</div>{% if e.note %}<p>{{ e.note }}</p>{% endif %}</li>{% endfor %}</ol>{% endmacro %}
+{% macro chain(level) %}<div class="chain"><span class="{{ 'on' if level==1 }}">HR Mam</span><i>&rarr;</i><span class="{{ 'on' if level==2 }}">CEO Mam</span><i>&rarr;</i><span class="{{ 'on' if level==3 }}">Chairman Sir</span></div>{% endmacro %}
+{% macro status_pill(s) %}<span class="pill {{ 'ok' if s=='Resolved' else 'bad' if s=='Rejected' else 'warn' }}">{{ s }}</span>{% endmacro %}

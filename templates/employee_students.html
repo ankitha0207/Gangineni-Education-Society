@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Student admissions</h1><span class="ro">Read-only</span></div>
+<form method="get" class="card"><div class="inline">
+<div><label>Search</label><input name="q" value="{{ search }}" placeholder="Name, roll number or admission number" maxlength="60"></div>
+<div><label>Programme</label><select name="programme"><option value="">All programmes</option>{% for p in progs %}<option {{ 'selected' if p==prog }}>{{ p }}</option>{% endfor %}</select></div>
+<button class="btn">Search</button></div></form>
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th>Programme</th><th>Admission no.</th><th>Admitted</th><th>Type</th><th>Fee</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ r.roll_no }}</td><td>{{ r.full_name }}</td><td>{{ r.programme }} (Yr {{ r.year }})</td><td>{{ r.admission_no or '–' }}</td><td>{{ (r.admission_date|dmy) if r.admission_date else '–' }}</td><td>{{ r.admission_type or '–' }}</td>
+<td>{% if r.fee_status %}<span class="pill {{ 'ok' if r.fee_status=='Paid' else 'warn' }}">{{ r.fee_status }}</span>{% else %}–{% endif %}</td><td><a href="{{ url_for('employee_student', uid=r.id) }}">View</a></td></tr>
+{% else %}<tr><td colspan="8" class="muted">No students found.</td></tr>{% endfor %}</table></div>{% endblock %}

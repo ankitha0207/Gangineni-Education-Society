@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Assign a task</h1><a class="btn ghost" href="{{ url_for('admin_tasks') }}">All tasks</a></div>
+<form method="post" enctype="multipart/form-data" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="row">
+<div><label>Assign to employee *</label><select name="assigned_to" required><option value="">Select…</option>{% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if d.assigned_to==e.id|string }}>{{ e.full_name }} ({{ e.username }})</option>{% endfor %}</select></div>
+<div><label>Priority *</label><select name="priority">{% for p in priorities %}<option {{ 'selected' if (d.priority or 'Medium')==p }}>{{ p }}</option>{% endfor %}</select></div>
+<div><label>Assigned date *</label><input type="date" name="assigned_date" required value="{{ d.assigned_date or today }}"></div>
+<div><label>Deadline *</label><input type="date" name="deadline" required value="{{ d.deadline }}" min="{{ today }}"></div></div>
+<label>Task title *</label><input name="title" required maxlength="150" value="{{ d.title }}">
+<label>Detailed description *</label><textarea name="description" required maxlength="4000">{{ d.description }}</textarea>
+<label>Instructions</label><textarea name="instructions" maxlength="4000">{{ d.instructions }}</textarea>
+<label>Photographs, reference images and supporting documents (PDF, JPG or PNG; up to 10 files, 8 MB each)</label>
+<input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+<p><button class="btn">Assign task</button></p></form>{% endblock %}

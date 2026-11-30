@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block body %}
+<main>
+<div class="wrap hero">
+  <div>
+    <div class="loc">&#9679; Sujathanagar, Visakhapatnam, Andhra Pradesh</div>
+    <h1><span class="site-name">Gangineni Education Society</span></h1>
+    <p class="lead">One secure portal for attendance, academic records, admissions, notices, visitors and complaints &mdash; for students, faculty, staff and management of GES.</p>
+    <div class="logins" id="login">
+      <a class="login-card student" href="{{ url_for('login', role='student') }}"><div class="ic">S</div><b>Student Login</b><span>Your profile, marks and attendance</span></a>
+      <a class="login-card faculty" href="{{ url_for('login', role='faculty') }}"><div class="ic">F</div><b>Faculty Login</b><span>Marks, attendance and class reports</span></a>
+      <a class="login-card employee" href="{{ url_for('login', role='employee') }}"><div class="ic">E</div><b>Employee Login</b><span>Student admission details</span></a>
+      <a class="login-card receptionist" href="{{ url_for('login', role='receptionist') }}"><div class="ic">V</div><b>Visitors Login</b><span>Receptionist visitor desk</span></a>
+      <a class="login-card library" href="{{ url_for('login', role='library') }}"><div class="ic">L</div><b>Library Login</b><span>Books, issues and returns</span></a>
+      <a class="login-card warden_girls" href="{{ url_for('login', role='warden_girls') }}"><div class="ic">G</div><b>Warden 1 Login</b><span>Girls hostel attendance and outings</span></a>
+      <a class="login-card warden_boys" href="{{ url_for('login', role='warden_boys') }}"><div class="ic">B</div><b>Warden 2 Login</b><span>Boys hostel attendance and outings</span></a>
+      <a class="login-card management" href="{{ url_for('login', role='management') }}"><div class="ic">M</div><b>Management Login</b><span>HR Mam, CEO Mam, Chairman Sir</span></a>
+      <a class="login-card admin" href="{{ url_for('login', role='admin') }}"><div class="ic">A</div><b>Admin Login</b><span>Accounts, approvals and monitoring</span></a>
+    </div>
+  </div>
+  <div class="crest"><img src="{{ url_for('static', filename=logo) }}" alt="Gangineni Education Society logo"></div>
+</div>
+<section class="block" id="sections"><div class="wrap">
+  <h2>Everything the institution needs</h2>
+  <div class="grid4">
+    <div class="feat f1"><h3>Student Attendance</h3><p>Subject-wise attendance. Students see their own record; only authorised staff can mark it.</p></div>
+    <div class="feat f2"><h3>Academic Details</h3><p>Profiles, subject-wise marks, grades and results, private to each student.</p></div>
+    <div class="feat f3"><h3>Notice Board</h3><p>Announcements, examination schedules and holidays from approved staff.</p></div>
+    <div class="feat f4"><h3>Complaint Box</h3><p>Complaints go to HR Mam and can be escalated to CEO Mam and Chairman Sir, with a full history.</p></div>
+  </div></div></section>
+<section class="block about" id="about"><div class="wrap two">
+  <div><h2>Latest from the notice board</h2>
+    {% for n in notices %}<p><span class="pill info">{{ n.category }}</span> <b>{{ n.title }}</b><br><span class="muted small">{{ n.created_at|dt }}</span></p>{% else %}<p class="muted">No notices yet.</p>{% endfor %}
+    <p class="small muted">Sign in to read full notices.</p></div>
+  <div><h2>About GES</h2><p>Gangineni Education Society is an educational institution based in Sujathanagar, Visakhapatnam. This portal keeps academic and administrative information organised and accessible only to the people entitled to see it.</p>
+  <p class="small muted">Every sign-in and every change to records is logged for accountability.</p></div>
+</div></section></main>
+{% endblock %}

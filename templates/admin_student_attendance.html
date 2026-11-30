@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% from '_m.html' import prog_tabs %}{% from '_class.html' import year_tabs %}{% block content %}
+<div class="page-head"><h1>Class and student attendance monitoring{% if prog %} &middot; {{ prog }}{% endif %}{% if year %} &middot; {{ year|yearname }}{% endif %}</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<p class="muted">Read-only session-wise attendance monitoring. Submissions appear as soon as faculty save them; no approval is required.</p>
+<form method="get" class="card"><div class="inline">
+<div><label>Faculty</label><select name="faculty"><option value="">All</option>{% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if s.id==fsel }}>{{ s.full_name }}</option>{% endfor %}</select></div>
+<div><label>Programme</label><select name="programme"><option value="">All</option>{% for p in progs %}<option {{ 'selected' if prog==p }}>{{ p }}</option>{% endfor %}</select></div>
+<div><label>Academic year</label><select name="year"><option value="">All</option>{% for y in years %}<option value="{{ y }}" {{ 'selected' if year==y }}>{{ y|yearname }}</option>{% endfor %}</select></div>
+<div><label>Date</label><input type="date" name="date" value="{{ day }}"></div>
+<div><label>Session</label><select name="session"><option value="">All</option>{% for s in sessions %}<option {{ 'selected' if ssession==s }}>{{ s }}</option>{% endfor %}</select></div>
+<button class="btn">Filter</button><a class="btn ghost" href="{{ url_for('admin_student_attendance', faculty=fsel, programme=prog, year=year, date=day, session=ssession, section=section, download='csv') }}">Download CSV</a></div></form>
+{{ prog_tabs(progs, prog, url_for('admin_student_attendance')) }}
+{% if prog %}{{ year_tabs('admin_student_attendance', prog, years, year, {}) }}{% endif %}
+{% if sections %}<div class="tabs"><span class="muted small">Section:</span><a href="{{ url_for('admin_student_attendance', programme=prog, year=year, faculty=fsel, date=day, session=ssession) }}" class="{{ 'on' if not section }}">All</a>
+{% for sc in sections %}<a href="{{ url_for('admin_student_attendance', programme=prog, year=year, section=sc, faculty=fsel, date=day, session=ssession) }}" class="{{ 'on' if sc==section }}">{{ sc }}</a>{% endfor %}</div>{% endif %}
+<div class="tablewrap"><table><tr><th>Date / session</th><th>Faculty</th><th>Subject</th><th>Programme / year / class</th><th>Students present / absent</th><th></th></tr>
+{% for a in rows %}<tr><td>{{ a.day|dmy }}<br><b>{{ a.session_name or 'Legacy record' }}</b><br><span class="small muted">{{ a.class_time }}</span></td><td>{{ a.faculty_name }}</td>
+<td>{{ a.subject_text }}</td><td>{% if a.effective_programme %}{{ a.effective_programme }}<br><span class="muted small">{{ a.effective_year|yearname }}{% if a.section %} &middot; Section {{ a.section }}{% endif %}</span><br>{% endif %}<span class="small">{{ a.class_details }}</span></td>
+<td>{{ a.marked_count or 0 }} total / {{ a.present_count or 0 }} present / {{ a.absent_count or 0 }} absent</td>
+<td><a href="{{ url_for('admin_faculty_attendance_detail', aid=a.id) }}">View records and photo</a></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No class attendance records.</td></tr>{% endfor %}</table></div>{% endblock %}

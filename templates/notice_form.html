@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>{{ 'Edit' if n else 'Publish' }} notice</h1></div>
+<form method="post" class="card" style="max-width:760px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label>Title</label><input name="title" required maxlength="150" value="{{ n.title if n else request.form.title }}">
+<label>Category</label><select name="category">{% for c in cats %}<option {{ 'selected' if n and n.category==c }}>{{ c }}</option>{% endfor %}</select>
+<label>Message</label><textarea name="body" required maxlength="4000">{{ n.body if n else request.form.body }}</textarea>
+<p><button class="btn teal">{{ 'Save changes' if n else 'Publish' }}</button> <a class="btn ghost" href="{{ url_for('notices') }}">Cancel</a></p></form>{% endblock %}

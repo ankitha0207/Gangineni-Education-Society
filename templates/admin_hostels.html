@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Hostel monitoring</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
+<h2>Registered hostel students</h2><div class="tablewrap"><table><tr><th>Hostel</th><th>Student</th><th>Course</th><th>Room</th><th>Contact</th><th>Guardian</th><th>Active</th></tr>
+{% for s in students %}<tr><td>{{ s.gender }}</td><td>{{ s.full_name }} ({{ s.student_code }})</td><td>{{ s.course }}</td><td>{{ s.room }}</td>
+<td>{{ s.phone }}</td><td>{{ s.guardian_name }} {{ s.guardian_phone }}</td><td>{{ 'Yes' if s.active else 'No' }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No hostel students registered.</td></tr>{% endfor %}</table></div>
+<h2>Attendance history</h2><div class="tablewrap"><table><tr><th>Date</th><th>Hostel</th><th>Student</th><th>Room</th><th>Status</th><th>Marked</th></tr>
+{% for a in attendance %}<tr><td>{{ a.day|dmy }}</td><td>{{ a.gender }}</td><td>{{ a.full_name }} ({{ a.student_code }})</td><td>{{ a.room }}</td><td>{{ a.status }}</td><td>{{ a.marked_at|dt }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No attendance records.</td></tr>{% endfor %}</table></div>
+<h2>Outing and return history</h2><div class="tablewrap"><table><tr><th>Hostel</th><th>Student</th><th>Purpose</th><th>Requested</th><th>Expected</th><th>Status</th><th>Outgoing</th><th>Incoming</th></tr>
+{% for o in outings %}<tr><td>{{ o.gender }}</td><td>{{ o.full_name }} ({{ o.student_code }})</td><td>{{ o.purpose }}</td><td>{{ o.requested_at|dt }}</td>
+<td>{{ o.expected_return|dt }}{% if o.approval_status=='Out' and o.expected_return < now_utc %} <span class="pill bad">Overdue</span>{% endif %}</td>
+<td>{{ o.approval_status }}</td><td>{{ o.outgoing_at|dt if o.outgoing_at else '—' }}</td><td>{{ o.incoming_at|dt if o.incoming_at else '—' }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No outing records.</td></tr>{% endfor %}</table></div>{% endblock %}

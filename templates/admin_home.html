@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Admin tools</h1></div>
+<div class="qa">
+ <a href="{{ url_for('admin_users') }}"><b>Accounts</b><span>Students, faculty, employees, library, wardens, receptionists, management</span></a>
+ <a href="{{ url_for('admin_permissions') }}"><b>Permissions</b><span>Faculty and employee access rights</span></a>
+ <a href="{{ url_for('admin_users', role='student') }}"><b>Student admissions</b><span>Edit admission details from each student's row</span></a>
+ <a href="{{ url_for('admin_academic_years') }}"><b>Academic years &amp; batches</b><span>Manage four-year cohorts, registration formats and batch-wise reports</span></a>
+ <a href="{{ url_for('admin_admission_requests') }}"><b>Employee admission enquiries {% if c.admissions %}<span class="badge">{{ c.admissions }}</span>{% endif %}</b><span>Review, approve and track employee-wise admissions</span></a>
+ <a href="{{ url_for('admin_student_attendance') }}"><b>Integrated student attendance</b><span>Monitor and download student attendance by session (read-only)</span></a>
+ <a href="{{ url_for('admin_library') }}"><b>Library reports</b><span>Inventory, issues, overdue and returned books</span></a>
+ <a href="{{ url_for('admin_hostels') }}"><b>Hostel reports</b><span>Girls' and boys' attendance, outings and return history</span></a>
+ <a href="{{ url_for('admin_subjects') }}"><b>Subjects</b><span>Subjects by programme and year</span></a>
+ <a href="{{ url_for('admin_visitors') }}"><b>Visitors {% if c.visitors %}<span class="badge">{{ c.visitors }}</span>{% endif %}</b><span>Approvals, entry and exit records</span></a>
+ <a href="{{ url_for('admin_faculty_attendance') }}"><b>Faculty attendance {% if c.facatt %}<span class="badge">{{ c.facatt }}</span>{% endif %}</b><span>Monitor and download class photos and reports (read-only)</span></a>
+ <a href="{{ url_for('complaints') }}"><b>Complaints {% if c.complaints %}<span class="badge">{{ c.complaints }}</span>{% endif %}</b><span>All complaints and their escalation history</span></a>
+ <a href="{{ url_for('admin_tasks') }}"><b>Work assignment {% if c.tasks %}<span class="badge">{{ c.tasks }}</span>{% endif %}</b><span>Assign tasks to employees and track their status</span></a>
+ <a href="{{ url_for('admin_fee_limits') }}"><b>Admission fee limits</b><span>Minimum and maximum admission fee (Admin only)</span></a>
+ <a href="{{ url_for('admin_bills') }}"><b>Admission bills &amp; receipts {% if c.bills %}<span class="badge">{{ c.bills }}</span>{% endif %}</b><span>Search by student name or registration code, verify payments</span></a>
+ <a href="{{ url_for('admin_programmes') }}"><b>Programmes</b><span>Programme and year-wise student classification</span></a>
+ <a href="{{ url_for('admin_audit') }}"><b>Activity log</b><span>Logins, changes and approvals</span></a></div>{% endblock %}

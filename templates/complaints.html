@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% from '_complaint.html' import timeline, chain, status_pill with context %}{% block content %}
+<div class="page-head"><h1>Complaint Box</h1></div>
+<p class="muted">Complaints go first to <b>HR Mam</b>. If needed they are escalated to <b>CEO Mam</b> and then <b>Chairman Sir</b>. You can follow every step below.</p>
+<div class="cols"><form method="post" class="card"><h2>Submit a complaint or suggestion</h2><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label>Category</label><select name="category" required>{% for c in cats %}<option>{{ c }}</option>{% endfor %}</select>
+<label>Description</label><textarea name="description" required minlength="10" maxlength="3000" placeholder="Describe the issue or your suggestion clearly."></textarea>
+<p><button class="btn">Submit</button></p></form>
+<div><h2>My complaints</h2>{% for c in rows %}<div class="card"><b>#{{ c.id }} &middot; {{ c.category }}</b> {{ status_pill(c.status) }}
+{% if c.status in ('Pending','In Review','Escalated') %}<div class="muted small">Currently with <b>{{ LEVEL_NAME[c.level] }}</b></div>{{ chain(c.level) }}{% endif %}
+<p style="white-space:pre-line">{{ c.description }}</p>
+{% if c.response %}<div class="actionbox"><b>Latest response:</b><br>{{ c.response }}</div>{% endif %}
+<details class="hist" open><summary>History</summary>{{ timeline(hist[c.id]) }}</details></div>
+{% else %}<p class="muted">You have not submitted any complaints.</p>{% endfor %}</div></div>{% endblock %}

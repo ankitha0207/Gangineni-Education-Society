@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} Login &middot; GES{% endblock %}
+{% block content %}
+<div class="authbox {{ role }}"><div class="card">
+  <h1 style="font-size:1.6rem">{{ title }} Login</h1>
+  <p class="muted small">{{ {'student':'Use the credentials issued by your institution. You will have read-only access to your own records.','faculty':'Sign in with your faculty credentials.','employee':'Employees can manage and track admissions they submit.','receptionist':'Front-desk visitor management. Authorised receptionists only.','management':'For HR Mam, CEO Mam and Chairman Sir: review and resolve complaints.','admin':'Authorised administrators only. Activity is logged.','library':'Authorised library staff can manage books and borrowing records.','warden_girls':'Restricted access to girls hostel records only.','warden_boys':'Restricted access to boys hostel records only.'}[role] }}</p>
+  <form method="post" autocomplete="off"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label for="u">Username</label><input id="u" name="username" required autofocus maxlength="60" autocomplete="username">
+    <label for="p">Password</label><input id="p" name="password" type="password" required maxlength="128" autocomplete="current-password">
+    <p><button class="btn" style="width:100%;margin-top:1rem">Sign in</button></p></form>
+  <p class="small muted">Other logins: {% for r,t in [('student','Student'),('faculty','Faculty'),('employee','Employee'),('receptionist','Visitors'),('library','Library'),('warden_girls','Warden 1'),('warden_boys','Warden 2'),('management','Management'),('admin','Admin')] if r!=role %}<a href="{{ url_for('login', role=r) }}">{{ t }}</a> {% endfor %}</p>
+</div></div>
+{% endblock %}

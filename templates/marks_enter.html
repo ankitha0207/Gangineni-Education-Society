@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Enter / update marks</h1><a class="btn ghost" href="{{ url_for('academics') }}">View records</a></div>
+<form method="get" class="card"><div class="inline">
+<div><label>Subject</label><select name="subject" required><option value="">Select…</option>{% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if sub and sub.id==s.id }}>{{ s.code }} – {{ s.name }} ({{ s.programme }}, Yr {{ s.year }})</option>{% endfor %}</select></div>
+<div><label>Examination</label><select name="exam">{% for e in exams %}<option {{ 'selected' if e==exam }}>{{ e }}</option>{% endfor %}</select></div>
+<button class="btn">Load students</button></div></form>
+{% if sub %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="subject" value="{{ sub.id }}"><input type="hidden" name="exam" value="{{ exam }}">
+<div class="inline" style="margin-bottom:1rem"><div style="max-width:200px"><label>Maximum marks</label><input type="number" name="max_score" value="{{ maxs|int if maxs==maxs|int else maxs }}" min="1" max="1000" step="any" required></div><p class="muted small">{{ sub.name }} &middot; {{ exam }}. Leave blank to skip a student.</p></div>
+<div class="tablewrap"><table><tr><th>Roll no.</th><th>Student</th><th style="width:160px">Marks</th></tr>
+{% for s in students %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td><input type="number" name="m_{{ s.id }}" value="{{ s.cur|round(2) if s.cur is not none }}" min="0" step="any"></td></tr>{% else %}<tr><td colspan="3" class="muted">No students enrolled.</td></tr>{% endfor %}</table></div>
+{% if students %}<p><button class="btn teal">Save marks</button></p>{% endif %}</form>{% endif %}{% endblock %}

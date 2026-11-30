@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Academic details</h1>{% if me.role=='student' %}<span class="ro">Read-only</span>{% else %}<a class="btn ghost" href="{{ url_for('academics') }}">Back to list</a>{% endif %}</div>
+<div class="card" style="--c:var(--teal)"><h2>{{ st.full_name }}</h2><dl class="kv">
+<dt>Roll no.</dt><dd>{{ st.roll_no }}</dd><dt>Programme</dt><dd>{{ st.programme }}, Year {{ st.year }}, Section {{ st.section }}</dd>
+<dt>Date of birth</dt><dd>{{ st.dob or '–' }}</dd><dt>Phone</dt><dd>{{ st.phone or '–' }}</dd><dt>Email</dt><dd>{{ st.email or '–' }}</dd>
+<dt>Guardian</dt><dd>{{ st.guardian or '–' }}</dd><dt>Address</dt><dd>{{ st.address or '–' }}</dd></dl>
+{% if me.role=='student' %}<p class="small muted">To correct any detail, contact the Admin office or use the Complaint Box.</p>{% endif %}</div>
+<h2>Examination results</h2>
+{% for name, e in exams.items() %}<div class="card" style="--c:var(--navy)"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem"><h3>{{ name }}</h3>
+<span>Total <b>{{ e.score|round(1) }}/{{ e.max|round(1) }}</b> ({{ e.pct }}%) <span class="pill {{ 'ok' if e.result=='PASS' else 'bad' }}">{{ e.result }}</span></span></div>
+<div class="tablewrap"><table><tr><th>Subject</th><th class="num">Marks</th><th class="num">Max</th><th class="num">%</th><th>Grade</th></tr>
+{% for r in e.rows %}<tr><td>{{ r.code }} {{ r.name }}</td><td class="num">{{ r.score|round(1) }}</td><td class="num">{{ r.max_score|round(1) }}</td><td class="num">{{ r.pct }}</td><td><span class="pill {{ 'bad' if r.grade=='F' else 'info' }}">{{ r.grade }}</span></td></tr>{% endfor %}</table></div></div>
+{% else %}<p class="muted">No marks have been published yet.</p>{% endfor %}{% endblock %}

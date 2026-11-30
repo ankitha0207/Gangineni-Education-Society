@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><div><h1>Student attendance</h1><p class="muted">{{ record.day|dmy }} &middot; {{ subject.code }} {{ subject.name }} &middot; {{ record.class_time }}</p></div>
+<a class="btn ghost" href="{{ url_for('faculty_student_attendance') }}">All my classes</a></div>
+<div class="card"><b>Class:</b> {{ record.class_details }}<br><b>Topic:</b> {{ record.topic }}<br><b>Session:</b> {{ record.session_name or 'Legacy record' }} &middot; {{ record.class_time }}
+<p class="small muted">Student attendance is linked to your submitted class report, faculty account, programme, academic year, class, subject, date and session.</p>
+{% if submitted %}<span class="pill ok">Student attendance submitted</span><p class="small muted">Submitted records are read-only to prevent duplicate attendance.</p>{% elif locked %}<span class="pill warn">Legacy class report</span><p class="small muted">This report has no session selection. Submit a new session-based class report to mark attendance.</p>{% endif %}</div>
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="tablewrap"><table><tr><th>Roll number</th><th>Student</th><th>Attendance</th></tr>
+{% for s in students %}<tr><td>{{ s.roll_no }}</td><td>{{ s.full_name }}</td><td class="radios">
+<label><input type="radio" name="st_{{ s.id }}" value="P" {{ 'checked' if s.cur=='P' }} {{ 'disabled' if locked }} {{ 'required' if not locked }}> Present</label>
+<label><input type="radio" name="st_{{ s.id }}" value="A" {{ 'checked' if s.cur=='A' }} {{ 'disabled' if locked }} {{ 'required' if not locked }}> Absent</label>
+</td></tr>{% else %}<tr><td colspan="3" class="muted">No active students are mapped to {{ subject.programme }}, year {{ subject.year }}.</td></tr>{% endfor %}</table></div>
+{% if students and not locked %}<p><button class="btn">Submit student attendance</button></p>{% endif %}</form>
+{% endblock %}

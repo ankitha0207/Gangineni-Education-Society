@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Activity log</h1><span class="muted small">Logins, record changes and administrative actions</span></div>
+<div class="tablewrap"><table><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th><th>IP</th></tr>
+{% for l in rows %}<tr><td class="small">{{ l.created_at|dt }}</td><td class="small">{{ l.actor }}</td><td class="small"><b>{{ l.action }}</b></td><td class="small">{{ l.detail }}</td><td class="small">{{ l.ip }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No entries.</td></tr>{% endfor %}</table></div>
+<p>{% if page>1 %}<a class="btn ghost sm" href="?page={{ page-1 }}">Newer</a>{% endif %} {% if rows|length==50 %}<a class="btn ghost sm" href="?page={{ page+1 }}">Older</a>{% endif %}</p>{% endblock %}
