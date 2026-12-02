@@ -1,5 +1,7 @@
 """Complaint management with escalation: HR Mam -> CEO Mam -> Chairman Sir (Admin can oversee everything)."""
+import os
 from flask import render_template, request, redirect, url_for, flash, g, abort
+from uploads import save_photo, send_photo
 
 SUBMITTERS = ("student", "faculty", "employee", "receptionist")
 HANDLERS = ("hr", "ceo", "chairman")
@@ -9,6 +11,8 @@ ACTIONS = ("respond", "resolve", "reject", "escalate")
 
 
 def register(app, h):
+    photo_dir = os.path.join(h.INST, "uploads", "complaints")
+
     def who():
         return f'{h.ROLE_LABEL[g.user["role"]]} ({g.user["full_name"]})'
 
@@ -34,11 +38,25 @@ def register(app, h):
             if cat not in h.COMPLAINT_CATEGORIES or len(desc) < 10:
                 flash("Choose a category and describe the issue (at least 10 characters).", "err")
             else:
-                c = h.run("INSERT INTO complaints(user_id,category,description,level) VALUES(?,?,?,1)", (g.user["id"], cat, desc))
-                log(c.lastrowid, "Submitted", None, 1, "")
-                h.audit("COMPLAINT SUBMITTED", f"#{c.lastrowid} {cat}")
-                flash("Your complaint has been submitted to HR Mam. You can follow its progress here.", "ok")
-                return redirect(url_for("complaints"))
+                photo, err = save_photo(request.files.get("photo"), photo_dir, required=False)
+                if err:
+                    flash(err, "err")
+                    photo = None
+                else:
+                    try:
+                        c = h.run("INSERT INTO complaints(user_id,category,description,photo,level) VALUES(?,?,?,?,1)",
+                                  (g.user["id"], cat, desc, photo or ""))
+                    except Exception:
+                        if photo:
+                            try:
+                                os.remove(os.path.join(photo_dir, photo))
+                            except FileNotFoundError:
+                                pass
+                        raise
+                    log(c.lastrowid, "Submitted", None, 1, "")
+                    h.audit("COMPLAINT SUBMITTED", f"#{c.lastrowid} {cat}")
+                    flash("Your complaint has been submitted to HR Mam. You can follow its progress here.", "ok")
+                    return redirect(url_for("complaints"))
         if role in SUBMITTERS:
             rows = h.q("SELECT * FROM complaints WHERE user_id=? ORDER BY id DESC", (g.user["id"],))
             return render_template("complaints.html", rows=rows, cats=h.COMPLAINT_CATEGORIES,
@@ -68,6 +86,24 @@ def register(app, h):
             rows = h.q(base + " WHERE c.level=? AND c.status IN ('Pending','In Review','Escalated') ORDER BY c.id", (me,))
         return render_template("complaints_manage.html", rows=rows, hist=histories([r["id"] for r in rows]),
                                view=view, st="", lvl=None, LEVEL_NAME=h.LEVEL_NAME, my_level=me, OPEN=OPEN)
+
+    @app.route("/complaints/<int:cid>/photo")
+    @h.login_required
+    def complaint_photo(cid):
+        complaint = h.q1("SELECT * FROM complaints WHERE id=?", (cid,))
+        if not complaint:
+            abort(404)
+        role = g.user["role"]
+        allowed = role == "admin" or (
+            role in SUBMITTERS and complaint["user_id"] == g.user["id"])
+        if role in HANDLERS:
+            allowed = complaint["level"] >= h.LEVEL_OF_ROLE[role] or bool(
+                h.q1("SELECT 1 FROM complaint_history WHERE complaint_id=? AND actor_id=?",
+                     (cid, g.user["id"])))
+        if not allowed:
+            h.audit("ACCESS DENIED", f"complaint photo #{cid}")
+            abort(404)
+        return send_photo(photo_dir, complaint["photo"])
 
     @app.route("/complaints/<int:cid>/action", methods=["POST"])
     @h.role_required("hr", "ceo", "chairman", "admin")

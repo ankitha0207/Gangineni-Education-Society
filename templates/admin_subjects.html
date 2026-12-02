@@ -2,7 +2,7 @@
 <div class="page-head"><h1>Subjects</h1></div>
 <form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="inline">
 <div><label>Code</label><input name="code" required maxlength="20"></div><div style="flex:2"><label>Subject name</label><input name="name" required maxlength="100"></div>
-<div><label>Programme</label><input name="programme" required maxlength="60" placeholder="B.Tech CSE"></div><div style="max-width:90px;min-width:80px"><label>Year</label><input type="number" name="year" min="1" max="6" required></div>
+<div><label>Programme</label><select name="programme" required><option value="">Choose programme</option>{% for p in programme_names() %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select></div><div style="max-width:90px;min-width:80px"><label>Year</label><input type="number" name="year" min="1" max="6" required></div>
 <button class="btn teal">Add</button></div></form>
 <div class="tablewrap"><table><tr><th>Code</th><th>Subject</th><th>Programme</th><th>Year</th><th></th></tr>
 {% for s in rows %}<tr><td>{{ s.code }}</td><td>{{ s.name }}</td><td>{{ s.programme }}</td><td>{{ s.year }}</td><td><form class="plain" method="post" action="{{ url_for('admin_subject_delete', sid=s.id) }}" data-confirm="Delete {{ s.code }}? Its attendance and marks will also be deleted."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form></td></tr>{% endfor %}</table></div>{% endblock %}

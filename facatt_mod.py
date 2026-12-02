@@ -14,6 +14,8 @@ SESSIONS = {
     "4th Session": ("11:40", "12:30"),
     "5th Session": ("13:20", "14:10"),
     "6th Session": ("14:10", "15:00"),
+    "7th Session": ("15:00", "16:00"),
+    "8th Session": ("16:00", "17:00"),
     "Extra Session": None,
 }
 

@@ -77,6 +77,9 @@ def register(app, h):
             batch_id = request.form.get("batch_id", type=int)
             if not name or len(phone) < 10 or len(phone) > 15 or not course or not _valid_date(day):
                 flash("Student name, a valid 10–15 digit phone, course and valid admission date are required.", "err")
+            elif h.q1("SELECT 1 FROM programmes WHERE lower(trim(name))=lower(trim(?)) AND active=0",
+                      (course,)):
+                flash("This programme is inactive and cannot be selected for a new admission.", "err")
             else:
                 if not batch_id:
                     batch = h.q1("SELECT id FROM academic_batches WHERE start_year=? AND active=1",

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Global search</h1></div>
+<form method="get" action="{{ url_for('admin_search') }}" class="card inline">
+  <div style="flex:1"><label for="admin-search-q">Search records</label><input id="admin-search-q" name="q" value="{{ term }}" maxlength="100" placeholder="Name, username, programme, complaint, task, registration code..." autofocus></div>
+  <button class="btn">Search</button>
+</form>
+{% if term %}
+  {% set total = namespace(count=0) %}
+  {% for title, results in groups %}{% set total.count = total.count + results|length %}
+    {% if results %}<h2>{{ title }}</h2><div class="tablewrap"><table>
+      <tr><th>Record</th><th>Details</th><th></th></tr>
+      {% for result in results %}<tr><td><span class="pill info">{{ result.type }}</span> <b>{{ result.title }}</b></td>
+        <td class="small">{{ result.detail }}</td><td><a class="btn ghost sm" href="{{ result.url }}">Open</a></td></tr>{% endfor %}
+    </table></div>{% endif %}
+  {% endfor %}
+  {% if total.count == 0 %}<p class="muted">No matching records found.</p>{% endif %}
+{% else %}<p class="muted">Search across accounts, programmes, complaints, work assignments, admissions and faculty attendance.</p>{% endif %}
+{% endblock %}

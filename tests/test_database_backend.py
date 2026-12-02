@@ -21,6 +21,14 @@ class PostgresSqlCompatibilityTests(unittest.TestCase):
             "SELECT * FROM users WHERE lower(username)=lower(%s)",
         )
         self.assertEqual(
+            _adapt_sql("UPDATE users SET username=? WHERE id=?"),
+            "UPDATE users SET username=%s WHERE id=%s",
+        )
+        self.assertEqual(
+            _adapt_sql("UPDATE users SET username=? WHERE username=?"),
+            "UPDATE users SET username=%s WHERE lower(username)=lower(%s)",
+        )
+        self.assertEqual(
             _adapt_sql("SELECT id FROM programmes WHERE name=?"),
             "SELECT id FROM programmes WHERE lower(name)=lower(%s)",
         )

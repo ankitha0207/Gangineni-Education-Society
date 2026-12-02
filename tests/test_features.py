@@ -307,11 +307,271 @@ class Features(Base):
         self.assertEqual(self.emp.post("/employee/tasks/1/accept").status_code, 400)
         self.assertEqual(self.admin.post("/admin/tasks/new", data={"title": "x"}).status_code, 400)
 
+    def test_account_edit_status_filters_and_active_dashboard_counts(self):
+        uid = self.sql("SELECT id FROM users WHERE username='ges2401'")[0][0]
+        student = self.sql("SELECT * FROM students WHERE user_id=?", (uid,))[0]
+        batch_id = self.sql("SELECT batch_id FROM students WHERE user_id=?", (uid,))[0][0]
+        edit = {
+            "username": "ges2401", "full_name": "Anil Kumar Updated", "email": "anil@example.test",
+            "roll_no": student[1], "programme": student[2], "year": str(student[3]),
+            "section": student[4], "dob": student[5], "phone": student[6],
+            "guardian": student[7], "address": student[8], "batch_id": str(batch_id),
+        }
+        self.post(self.admin, f"/admin/users/{uid}/edit", edit, f"/admin/users/{uid}/edit")
+        self.assertEqual(self.sql("SELECT full_name,active FROM users WHERE id=?", (uid,))[0],
+                         ("Anil Kumar Updated", 0))
+        active = self.admin.get("/admin/users").get_data(as_text=True)
+        inactive = self.admin.get("/admin/users?status=inactive").get_data(as_text=True)
+        self.assertNotIn("Anil Kumar Updated", active)
+        self.assertIn("Anil Kumar Updated", inactive)
+        dashboard = self.admin.get("/dashboard").get_data(as_text=True)
+        self.assertIn("<b>4</b><span>Students</span>", dashboard)
+        self.assertIn("<b>2</b><span>Employees</span>", dashboard)
+        self.assertIn("<b>3</b><span>Faculty</span>", dashboard)
+        faculty_id = self.sql("SELECT id FROM users WHERE username='faculty1'")[0][0]
+        self.post(self.admin, "/admin/permissions", {
+            "faculty_id": str(faculty_id), "can_marks": "on", "can_attendance": "on",
+        }, "/admin/permissions")
+        self.assertEqual(self.sql("SELECT can_marks,can_attendance,can_notices FROM faculty WHERE user_id=?",
+                                  (faculty_id,))[0], (1, 1, 0))
+
+        edit.update({"active": "on", "full_name": "Anil Kumar Restored"})
+        self.post(self.admin, f"/admin/users/{uid}/edit", edit, f"/admin/users/{uid}/edit")
+        self.assertEqual(self.sql("SELECT full_name,active FROM users WHERE id=?", (uid,))[0],
+                         ("Anil Kumar Restored", 1))
+        self.assertIn("<b>5</b><span>Students</span>", self.admin.get("/dashboard").get_data(as_text=True))
+
+        self.post(self.admin, "/admin/users/new", {
+            "role": "library", "username": "librarian1", "password": "Passw0rd!",
+            "full_name": "Library User",
+        }, "/admin/users/new")
+        self.assertIn("<b>1</b><span>Librarians</span>", self.admin.get("/dashboard").get_data(as_text=True))
+        lib_id = self.sql("SELECT id FROM users WHERE username='librarian1'")[0][0]
+        self.post(self.admin, f"/admin/users/{lib_id}/edit", {
+            "username": "librarian1", "full_name": "Library User",
+        }, f"/admin/users/{lib_id}/edit")
+        self.assertIn("<b>0</b><span>Librarians</span>", self.admin.get("/dashboard").get_data(as_text=True))
+
+        unchanged = dict(edit, full_name="Must Not Save", password="short")
+        self.post(self.admin, f"/admin/users/{uid}/edit", unchanged, f"/admin/users/{uid}/edit")
+        self.assertEqual(self.sql("SELECT full_name FROM users WHERE id=?", (uid,))[0][0],
+                         "Anil Kumar Restored")
+
+    def test_admin_can_open_and_edit_every_account_type(self):
+        for role, username in (
+                ("library", "libraryedit"), ("warden_girls", "girlsedit"),
+                ("warden_boys", "boysedit")):
+            self.post(self.admin, "/admin/users/new", {
+                "role": role, "username": username, "password": "Passw0rd!",
+                "full_name": username.title(),
+            }, "/admin/users/new")
+
+        for uid, role, username in self.sql("SELECT id,role,username FROM users ORDER BY id"):
+            with self.subTest(role=role):
+                edit_url = f"/admin/users/{uid}/edit"
+                page = self.admin.get(edit_url)
+                self.assertEqual(page.status_code, 200, role)
+                self.assertIn(username, page.get_data(as_text=True))
+                data = {
+                    "username": f"account{uid}edit",
+                    "full_name": f"Edited {username}",
+                    "email": f"account{uid}@example.test",
+                    "active": "on",
+                }
+                if role == "student":
+                    profile = self.sql(
+                        "SELECT roll_no,programme,year,section,dob,phone,guardian,address,batch_id "
+                        "FROM students WHERE user_id=?", (uid,))
+                    roll, programme, year, section, dob, phone, guardian, address, batch_id = profile[0]
+                    data.update({
+                        "roll_no": roll, "programme": programme, "year": str(year),
+                        "section": section, "dob": dob, "phone": "9876543210",
+                        "guardian": guardian, "address": address, "batch_id": str(batch_id or ""),
+                    })
+                elif role in ("faculty", "employee"):
+                    profile_table = "faculty" if role == "faculty" else "employees"
+                    profile = self.sql(
+                        f"SELECT department,designation,phone FROM {profile_table} WHERE user_id=?", (uid,))[0]
+                    department, designation, _ = profile
+                    data.update({
+                        "department": (department or "") + " Updated",
+                        "designation": designation, "phone": "9876543210",
+                    })
+
+                response = self.post(self.admin, edit_url, data, edit_url)
+                self.assertIn("Account updated.", response.get_data(as_text=True), role)
+                saved = self.sql(
+                    "SELECT username,full_name,email,active FROM users WHERE id=?", (uid,))[0]
+                self.assertEqual(saved, (data["username"], data["full_name"], data["email"], 1))
+                if role == "student":
+                    self.assertEqual(
+                        self.sql("SELECT phone FROM students WHERE user_id=?", (uid,))[0][0],
+                        "9876543210")
+                elif role in ("faculty", "employee"):
+                    profile_table = "faculty" if role == "faculty" else "employees"
+                    self.assertEqual(
+                        self.sql(f"SELECT phone FROM {profile_table} WHERE user_id=?", (uid,))[0][0],
+                        "9876543210")
+
+    def test_accounts_search_indexes_name_registration_username_email_phone_and_role(self):
+        uid = self.sql("SELECT id FROM users WHERE username='ges2401'")[0][0]
+        self.sql("UPDATE users SET full_name=?,email=? WHERE id=?",
+                 ("Searchable Student", "accountsearch@example.test", uid))
+        self.sql("UPDATE students SET roll_no=?,phone=? WHERE user_id=?",
+                 ("REG-SEARCH-12", "9876501234", uid))
+        faculty_id = self.sql("SELECT id FROM users WHERE username='faculty1'")[0][0]
+        self.sql("UPDATE users SET email=? WHERE id=?", ("facultysearch@example.test", faculty_id))
+        self.sql("UPDATE faculty SET phone=? WHERE user_id=?", ("9876505678", faculty_id))
+        employee_id = self.sql("SELECT id FROM users WHERE username='employee1'")[0][0]
+        self.sql("UPDATE users SET email=? WHERE id=?", ("employeesearch@example.test", employee_id))
+        self.sql("UPDATE employees SET phone=? WHERE user_id=?", ("9876509876", employee_id))
+        self.post(self.admin, "/admin/users/new", {
+            "role": "library", "username": "librarysearch", "password": "Passw0rd!",
+            "full_name": "Searchable Librarian", "email": "librarysearch@example.test",
+        }, "/admin/users/new")
+        for role, username in (("warden_girls", "girlssearch"), ("warden_boys", "boyssearch")):
+            self.post(self.admin, "/admin/users/new", {
+                "role": role, "username": username, "password": "Passw0rd!",
+                "full_name": username.title(),
+            }, "/admin/users/new")
+        response = self.admin.get("/admin/users")
+        html = response.get_data(as_text=True)
+        for term in ("Searchable Student", "REG-SEARCH-12", "ges2401",
+                     "accountsearch@example.test", "9876501234", "student",
+                     "facultysearch@example.test", "9876505678",
+                     "employeesearch@example.test", "9876509876",
+                     "Searchable Librarian", "librarysearch@example.test", "librarian",
+                     "reception1", "hr1", "ceo1", "chairman1",
+                     "girlssearch", "warden_girls", "boyssearch", "warden_boys"):
+            self.assertIn(term.lower(), html.lower())
+        self.assertIn('id="account-search"', html)
+        self.assertIn("admin-users-search.js", html)
+        self.assertIn("script-src 'self'", response.headers["Content-Security-Policy"])
+        self.assertNotIn("(() => {", html)
+        search_script = self.admin.get("/static/js/admin-users-search.js")
+        self.assertEqual(search_script.status_code, 200)
+        script_text = search_script.get_data(as_text=True)
+        search_script.close()
+        self.assertIn("addEventListener('input', filterAccounts)", script_text)
+
+    def test_complaint_picture_upload_and_access(self):
+        self.post(self.student, "/complaints", {
+            "category": "Facilities", "description": "There is a leak near the library entrance.",
+        }, files={"photo": (io.BytesIO(PNG), "leak.png")})
+        complaint = self.sql("SELECT id,photo FROM complaints")[0]
+        self.assertTrue(complaint[1])
+        filepath = os.path.join(self.A.INST, "uploads", "complaints", complaint[1])
+        self.assertTrue(os.path.isfile(filepath))
+        self.assertEqual(self.student.get(f"/complaints/{complaint[0]}/photo").status_code, 200)
+        self.assertEqual(self.admin.get(f"/complaints/{complaint[0]}/photo").status_code, 200)
+        self.assertIn("Complaint picture", self.student.get("/complaints").get_data(as_text=True))
+        self.assertEqual(self.emp.get(f"/complaints/{complaint[0]}/photo").status_code, 404)
+
+    def test_expired_image_cleanup_keeps_records_and_non_image_files(self):
+        self.post(self.student, "/complaints", {
+            "category": "Facilities", "description": "This old complaint has a picture attached.",
+        }, files={"photo": (io.BytesIO(PNG), "complaint.png")})
+        complaint_id, complaint_photo = self.sql("SELECT id,photo FROM complaints")[0]
+        self.post(self.fac, "/faculty/attendance", {
+            "subject_id": "5", "topic": "Old classroom photo", "class_details": "B.Tech ECE Yr2 Sec A Room 204",
+            "session": "1st Session",
+        }, files={"photo": (io.BytesIO(PNG), "class.png")})
+        faculty_id, faculty_photo = self.sql("SELECT id,photo FROM faculty_attendance")[0]
+        self.post(self.rec, "/reception/new", {
+            "name": "Unexpired-scope visitor", "mobile": "9848012345",
+            "meet_person": "Office", "purpose": "Scope boundary check",
+        }, files={"photo": (io.BytesIO(PNG), "visitor.png")})
+        visitor_id, visitor_photo = self.sql("SELECT id,photo FROM visitors")[0]
+        self.assign(title="Old task with files")
+        task_id = self.sql("SELECT id FROM tasks")[0][0]
+        files = self.sql("SELECT id,stored_name,kind FROM task_files ORDER BY id")
+        image_file = next(row for row in files if row[2] == "image")
+        pdf_file = next(row for row in files if row[2] != "image")
+        self.sql("UPDATE complaints SET created_at='2000-01-01 00:00:00' WHERE id=?", (complaint_id,))
+        self.sql("UPDATE faculty_attendance SET marked_at='2000-01-01 00:00:00' WHERE id=?", (faculty_id,))
+        self.sql("UPDATE task_files SET uploaded_at='2000-01-01 00:00:00'")
+        paths = [
+            os.path.join(self.A.INST, "uploads", "complaints", complaint_photo),
+            os.path.join(self.A.INST, "uploads", "faculty_attendance", faculty_photo),
+            os.path.join(self.A.INST, "uploads", "tasks", image_file[1]),
+            os.path.join(self.A.INST, "uploads", "tasks", pdf_file[1]),
+            os.path.join(self.A.INST, "uploads", "visitors", visitor_photo),
+        ]
+        self.assertTrue(all(os.path.isfile(path) for path in paths))
+        with self.app.app_context():
+            removed = self.A.cleanup_expired_uploads()
+        self.assertEqual(removed, 3)
+        self.assertFalse(os.path.exists(paths[0]))
+        self.assertFalse(os.path.exists(paths[1]))
+        self.assertFalse(os.path.exists(paths[2]))
+        self.assertTrue(os.path.exists(paths[3]))
+        self.assertTrue(os.path.exists(paths[4]))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM complaints WHERE id=?", (complaint_id,))[0][0], 1)
+        self.assertEqual(self.sql("SELECT photo FROM complaints WHERE id=?", (complaint_id,))[0][0], "")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM faculty_attendance WHERE id=?", (faculty_id,))[0][0], 1)
+        self.assertEqual(self.sql("SELECT photo FROM faculty_attendance WHERE id=?", (faculty_id,))[0][0], "")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM tasks WHERE id=?", (task_id,))[0][0], 1)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM task_files WHERE id=?", (image_file[0],))[0][0], 0)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM task_files WHERE id=?", (pdf_file[0],))[0][0], 1)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM visitors WHERE id=?", (visitor_id,))[0][0], 1)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM students")[0][0], 5)
+
+    def test_new_faculty_sessions_and_removed_program_selection(self):
+        page = self.fac.get("/faculty/attendance").get_data(as_text=True)
+        self.assertIn("7th Session", page)
+        self.assertIn("8th Session", page)
+        for session, start, end in (("7th Session", "15:00", "16:00"), ("8th Session", "16:00", "17:00")):
+            response = self.post(self.fac, "/faculty/attendance", {
+                "subject_id": "5", "topic": f"Session {session}", "class_details": f"B.Tech ECE Yr2 Sec A {session}",
+                "session": session,
+            }, files={"photo": (io.BytesIO(PNG), "period.png")})
+            self.assertIn("attendance and class report have been recorded", response.get_data(as_text=True))
+            self.assertEqual(self.sql("SELECT session_start,session_end FROM faculty_attendance WHERE session_name=?",
+                                      (session,))[0], (start, end))
+        self.assertNotIn("B.Tech CSE", self.admin.get("/academics").get_data(as_text=True))
+        with self.app.app_context():
+            available_programmes = self.A.programme_names()
+        self.assertNotIn("B.Tech CSE", available_programmes)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM students WHERE programme='B.Tech CSE'")[0][0], 3)
+        self.post(self.admin, "/admin/programmes", {"name": "B.Tech CSE", "duration_years": "4"},
+                  "/admin/programmes")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM programmes WHERE lower(name)='b.tech cse' AND active=1")[0][0], 0)
+        self.sql("INSERT INTO programmes(name,duration_years,active) VALUES('B.Tech CSE',4,0)")
+        cse_id = self.sql("SELECT id FROM programmes WHERE lower(name)='b.tech cse'")[0][0]
+        self.post(self.admin, f"/admin/programmes/{cse_id}/status", {"active": "1"}, "/admin/programmes")
+        self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (cse_id,))[0][0], 0)
+
+    def test_admin_global_search_across_record_types(self):
+        self.post(self.admin, "/admin/programmes", {
+            "name": "GlobalProbe Programme", "duration_years": "3",
+        }, "/admin/programmes")
+        self.post(self.admin, "/admin/users/new", {
+            "role": "library", "username": "globalprobe", "password": "Passw0rd!",
+            "full_name": "GlobalProbe Account",
+        }, "/admin/users/new")
+        self.post(self.student, "/complaints", {
+            "category": "Other", "description": "GlobalProbe complaint content is searchable.",
+        })
+        self.assign(title="GlobalProbe task")
+        self.sql("""INSERT INTO admission_requests(created_by,student_name,phone,course,admission_date)
+                    VALUES(?,?,?,?,?)""", (self.emp_id, "GlobalProbe Applicant", "9848012345",
+                                           "GlobalProbe Programme", "2026-07-01"))
+        self.post(self.fac, "/faculty/attendance", {
+            "subject_id": "5", "topic": "GlobalProbe topic", "class_details": "B.Tech ECE Yr2 Sec A Search",
+            "session": "1st Session",
+        }, files={"photo": (io.BytesIO(PNG), "search.png")})
+        result = self.admin.get("/admin/search?q=GlobalProbe").get_data(as_text=True)
+        for label in ("GlobalProbe Programme", "GlobalProbe Account", "GlobalProbe complaint",
+                      "GlobalProbe task", "GlobalProbe Applicant", "GlobalProbe topic"):
+            self.assertIn(label, result)
+        self.assertEqual(self.emp.get("/admin/search?q=GlobalProbe").status_code, 403)
+
     # ================================================================ programme / year classification
     def test_academic_details_programme_and_year_sections(self):
         h = self.admin.get("/academics").get_data(as_text=True)
-        for s in ("B.Sc. Agriculture", "B.Tech CSE", "B.Tech ECE", "First Year", "Fourth Year"):
+        for s in ("B.Sc. Agriculture", "B.Tech ECE", "First Year", "Fourth Year"):
             self.assertIn(s, h)
+        self.assertNotIn("B.Tech CSE", h)
         h = self.admin.get("/academics?programme=B.Sc.+Agriculture").get_data(as_text=True)
         for s in ("First Year", "Second Year", "Third Year", "Fourth Year"):
             self.assertIn(s, h)
@@ -366,6 +626,19 @@ class Features(Base):
 
         self.post(self.admin, f"/admin/programmes/{pid}/status", {"active": "0"}, "/admin/programmes")
         self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (pid,))[0][0], 0)
+        active_page = self.admin.get("/admin/programmes").get_data(as_text=True)
+        self.assertNotIn(new_name, active_page)
+        self.assertIn(new_name, self.admin.get("/admin/programmes?status=inactive").get_data(as_text=True))
+        with self.app.app_context():
+            available_programmes = self.A.programme_names()
+        self.assertNotIn(new_name, available_programmes)
+        rejected_admission = self.post(self.emp, "/employee/admissions", {
+            "student_name": "Inactive Programme Applicant", "phone": "9848012345",
+            "course": new_name, "admission_date": "2026-07-01",
+        }, "/employee/admissions")
+        self.assertIn("inactive and cannot be selected", rejected_admission.get_data(as_text=True))
+        self.assertEqual(self.sql(
+            "SELECT COUNT(*) FROM admission_requests WHERE student_name='Inactive Programme Applicant'")[0][0], 0)
         self.post(self.admin, f"/admin/programmes/{pid}/status", {"active": "1"}, "/admin/programmes")
         self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (pid,))[0][0], 1)
         self.assertIn("data-confirm=", self.admin.get("/admin/programmes").get_data(as_text=True))
@@ -373,6 +646,10 @@ class Features(Base):
         self.assertEqual(self.emp.post(f"/admin/programmes/{pid}/delete", data={"_csrf": csrf}).status_code, 403)
         self.post(self.admin, f"/admin/programmes/{pid}/delete", {}, "/admin/programmes")
         self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (pid,))[0][0], 0)
+        deleted_page = self.admin.get("/admin/programmes").get_data(as_text=True)
+        self.assertNotIn(new_name, deleted_page)
+        self.assertNotIn(new_name, self.admin.get("/admin/programmes").get_data(as_text=True))
+        self.assertIn(new_name, self.admin.get("/admin/programmes?status=inactive").get_data(as_text=True))
         self.assertEqual(self.sql("SELECT roll_no,programme FROM students WHERE user_id=?", (uid,))[0],
                          ("CROP001", new_name))
         self.assertEqual(self.sql("SELECT reg_code FROM admission_requests WHERE student_name='Crop Applicant'")[0][0],
@@ -380,41 +657,71 @@ class Features(Base):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM attendance WHERE student_id=?", (uid,))[0][0], 1)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM marks WHERE student_id=?", (uid,))[0][0], 1)
 
-    def test_unused_programme_can_be_deleted(self):
+    def test_unused_programme_delete_archives_and_blocks_new_admission(self):
+        initial_active_count = self.sql("SELECT COUNT(*) FROM programmes WHERE active=1")[0][0]
         self.post(self.admin, "/admin/programmes", {"name": "B.Sc. Temporary Studies", "duration_years": "2"},
                   "/admin/programmes")
         pid = self.sql("SELECT id FROM programmes WHERE name='B.Sc. Temporary Studies'")[0][0]
+        active_page = self.admin.get("/admin/programmes").get_data(as_text=True)
+        self.assertIn("B.Sc. Temporary Studies", active_page)
+        self.assertIn(f"Active programmes ({initial_active_count + 1})", active_page)
+        self.post(self.admin, f"/admin/programmes/{pid}/status", {"active": "0"}, "/admin/programmes")
+        for _ in range(2):
+            self.assertNotIn("B.Sc. Temporary Studies",
+                             self.admin.get("/admin/programmes").get_data(as_text=True))
+        self.assertIn("B.Sc. Temporary Studies",
+                      self.admin.get("/admin/programmes?status=inactive").get_data(as_text=True))
+        self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (pid,))[0][0], 0)
+        with self.app.app_context():
+            self.assertNotIn("B.Sc. Temporary Studies", self.A.programme_names())
+        self.assertNotIn("B.Sc. Temporary Studies",
+                         self.emp.get("/employee/admissions").get_data(as_text=True))
+        rejected_admission = self.post(self.emp, "/employee/admissions", {
+            "student_name": "Archived Programme Applicant", "phone": "9848012345",
+            "course": "B.Sc. Temporary Studies", "admission_date": "2026-07-01",
+        }, "/employee/admissions")
+        self.assertIn("inactive and cannot be selected", rejected_admission.get_data(as_text=True))
+        self.assertEqual(self.sql(
+            "SELECT COUNT(*) FROM admission_requests WHERE student_name='Archived Programme Applicant'")[0][0], 0)
+        self.post(self.admin, f"/admin/programmes/{pid}/status", {"active": "1"}, "/admin/programmes")
+        self.assertIn("B.Sc. Temporary Studies",
+                      self.admin.get("/admin/programmes").get_data(as_text=True))
         self.post(self.admin, f"/admin/programmes/{pid}/delete", {}, "/admin/programmes")
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM programmes WHERE id=?", (pid,))[0][0], 0)
+        self.assertEqual(self.sql("SELECT active FROM programmes WHERE id=?", (pid,))[0][0], 0)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM programmes WHERE id=?", (pid,))[0][0], 1)
+        self.assertNotIn("B.Sc. Temporary Studies",
+                         self.admin.get("/admin/programmes").get_data(as_text=True))
+        self.assertIn(f"Active programmes ({initial_active_count})",
+                      self.admin.get("/admin/programmes").get_data(as_text=True))
+        self.assertIn("B.Sc. Temporary Studies",
+                      self.admin.get("/admin/programmes?status=inactive").get_data(as_text=True))
 
     def test_student_attendance_by_programme_year_section(self):
         self.post(self.admin, "/admin/users/new", {"role": "student", "username": "sectionb", "password": "Passw0rd!", "full_name": "Other Section Student",
-                  "roll_no": "24GES999", "programme": "B.Tech CSE", "year": "2", "section": "B"})
+                  "roll_no": "24GES999", "programme": "B.Tech ECE", "year": "2", "section": "B"})
         # faculty must choose programme and year first: no student names before that
-        for url in ("/attendance", "/attendance?programme=B.Tech+CSE", "/faculty/student-attendance", "/faculty/student-attendance?programme=B.Tech+CSE"):
+        for url in ("/attendance", "/attendance?programme=B.Tech+ECE", "/faculty/student-attendance", "/faculty/student-attendance?programme=B.Tech+ECE"):
             h = self.fac.get(url).get_data(as_text=True)
-            self.assertNotIn("Anil Kumar", h, url); self.assertNotIn("Divya Sree", h, url)
+            self.assertNotIn("Divya Sree", h, url); self.assertNotIn("Karthik Reddy", h, url)
         self.assertEqual(self.fac.get("/attendance").status_code, 302)
-        self.assertEqual(self.fac.get("/attendance?programme=B.Tech+CSE&year=2").status_code, 302)
+        self.assertEqual(self.fac.get("/attendance?programme=B.Tech+ECE&year=2").status_code, 302)
         # class records appear only under their own programme / year
-        self.post(self.fac, "/faculty/attendance", {"subject_id": "1", "topic": "Trees", "class_details": "B.Tech CSE Year 2 Sec A Room 4",
+        self.post(self.fac, "/faculty/attendance", {"subject_id": "5", "topic": "Trees", "class_details": "B.Tech ECE Year 2 Sec A Room 4",
                   "session": "1st Session"}, "/faculty/attendance", files={"photo": (io.BytesIO(PNG), "c.png")})
         self.assertEqual(self.sql("SELECT COUNT(*) FROM faculty_attendance")[0][0], 1)
-        h = self.fac.get("/attendance?programme=B.Tech+CSE&year=2").get_data(as_text=True)
-        self.assertIn("Anil Kumar", h); self.assertIn("Other Section Student", h); self.assertNotIn("Divya Sree", h)
-        h = self.fac.get("/attendance?programme=B.Tech+CSE&year=2&section=B").get_data(as_text=True)
-        self.assertIn("Other Section Student", h); self.assertNotIn("Anil Kumar", h)
-        h = self.fac.get("/faculty/student-attendance?programme=B.Tech+CSE&year=2&section=A").get_data(as_text=True)
-        self.assertIn("Anil Kumar", h); self.assertNotIn("Other Section Student", h); self.assertNotIn("Divya Sree", h)
-        self.assertIn("Trees", self.fac.get("/faculty/student-attendance?programme=B.Tech+CSE&year=2").get_data(as_text=True))
-        self.assertNotIn("Trees", self.fac.get("/faculty/student-attendance?programme=B.Tech+CSE&year=2&section=B").get_data(as_text=True))
-        self.assertNotIn("Trees", self.fac.get("/faculty/student-attendance?programme=B.Tech+ECE&year=2").get_data(as_text=True))
-        h = self.admin.get("/admin/student-attendance?programme=B.Tech+CSE&year=2").get_data(as_text=True)
+        h = self.fac.get("/attendance?programme=B.Tech+ECE&year=2").get_data(as_text=True)
+        self.assertIn("Divya Sree", h); self.assertIn("Other Section Student", h); self.assertNotIn("Anil Kumar", h)
+        h = self.fac.get("/attendance?programme=B.Tech+ECE&year=2&section=B").get_data(as_text=True)
+        self.assertIn("Other Section Student", h); self.assertNotIn("Divya Sree", h)
+        h = self.fac.get("/faculty/student-attendance?programme=B.Tech+ECE&year=2&section=A").get_data(as_text=True)
+        self.assertIn("Divya Sree", h); self.assertNotIn("Other Section Student", h); self.assertIn("Karthik Reddy", h)
+        self.assertIn("Trees", self.fac.get("/faculty/student-attendance?programme=B.Tech+ECE&year=2").get_data(as_text=True))
+        self.assertNotIn("Trees", self.fac.get("/faculty/student-attendance?programme=B.Tech+ECE&year=2&section=B").get_data(as_text=True))
+        h = self.admin.get("/admin/student-attendance?programme=B.Tech+ECE&year=2").get_data(as_text=True)
         self.assertIn("Room 4", h)
-        self.assertIn("Room 4", self.admin.get("/admin/student-attendance?programme=B.Tech+CSE&year=2&section=A").get_data(as_text=True))
-        self.assertNotIn("Room 4", self.admin.get("/admin/student-attendance?programme=B.Tech+CSE&year=2&section=B").get_data(as_text=True))
-        self.assertNotIn("Room 4", self.admin.get("/admin/student-attendance?programme=B.Tech+ECE").get_data(as_text=True))
-        self.assertEqual(self.student.get("/attendance?programme=B.Tech+CSE&year=2").status_code, 302)   # students still go to their own page
+        self.assertIn("Room 4", self.admin.get("/admin/student-attendance?programme=B.Tech+ECE&year=2&section=A").get_data(as_text=True))
+        self.assertNotIn("Room 4", self.admin.get("/admin/student-attendance?programme=B.Tech+ECE&year=2&section=B").get_data(as_text=True))
+        self.assertEqual(self.student.get("/attendance?programme=B.Tech+ECE&year=2").status_code, 302)   # students still go to their own page
 
 
 class MigrationOnRealDatabase(Base):

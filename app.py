@@ -1,6 +1,6 @@
 """Gangineni Education Society (GES) - Education Management System.
 Flask + Neon PostgreSQL, role-based access control (student / faculty / admin)."""
-import os, sqlite3, secrets, time, functools
+import os, sqlite3, secrets, time, functools, threading
 import fees
 from datetime import date, datetime, timedelta, timezone
 from flask import (Flask, g, render_template, request, redirect, url_for,
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS complaints(
   category TEXT NOT NULL, description TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'Pending', response TEXT DEFAULT '',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, responded_at TEXT,
-  level INTEGER NOT NULL DEFAULT 1, resolved_at TEXT);
+  level INTEGER NOT NULL DEFAULT 1, resolved_at TEXT, photo TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, actor TEXT,
   action TEXT NOT NULL, detail TEXT DEFAULT '', ip TEXT DEFAULT '',
@@ -347,6 +347,8 @@ def upgrade(con):
         con.execute("ALTER TABLE complaints ADD COLUMN level INTEGER NOT NULL DEFAULT 1")
     if "resolved_at" not in cols:
         con.execute("ALTER TABLE complaints ADD COLUMN resolved_at TEXT")
+    if "photo" not in cols:
+        con.execute("ALTER TABLE complaints ADD COLUMN photo TEXT NOT NULL DEFAULT ''")
     con.executescript(SCHEMA_V2)
     facatt_cols = {r[1] for r in con.execute("PRAGMA table_info(faculty_attendance)")}
     facatt_additions = {
@@ -382,6 +384,7 @@ def upgrade(con):
     con.execute("CREATE INDEX IF NOT EXISTS ix_admission_requests_batch ON admission_requests(batch_id, id DESC)")
     ensure_academic_batches(con)
     seed_programmes(con)
+    con.execute("UPDATE programmes SET active=0 WHERE lower(trim(name))='b.tech cse'")
     # keep the history of complaints filed before this upgrade
     for c in con.execute("SELECT * FROM complaints WHERE id NOT IN (SELECT complaint_id FROM complaint_history)").fetchall():
         con.execute("INSERT INTO complaint_history(complaint_id,actor_id,actor_label,action,to_level,note,created_at) VALUES(?,?,?,?,?,?,?)",
@@ -396,7 +399,7 @@ def seed_programmes(con):
     plus B.Sc. Agriculture.  Admin can add more under Admin > Programmes."""
     found = {}
     for name, yr in con.execute("SELECT programme, MAX(year) FROM students GROUP BY programme UNION ALL SELECT programme, MAX(year) FROM subjects GROUP BY programme"):
-        if name:
+        if name and name.strip().casefold() != "b.tech cse":
             found[name] = max(found.get(name, 4), yr or 4, 4)
     found.setdefault("B.Sc. Agriculture", 4)
     for name, yrs in sorted(found.items()):
@@ -497,6 +500,7 @@ def init_db(seed=True):
             con.executescript("""
                 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1;
                 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS resolved_at TEXT;
+                ALTER TABLE complaints ADD COLUMN IF NOT EXISTS photo TEXT NOT NULL DEFAULT '';
                 ALTER TABLE faculty_attendance ADD COLUMN IF NOT EXISTS class_key TEXT NOT NULL DEFAULT '';
                 ALTER TABLE faculty_attendance ADD COLUMN IF NOT EXISTS session_name TEXT NOT NULL DEFAULT '';
                 ALTER TABLE faculty_attendance ADD COLUMN IF NOT EXISTS session_start TEXT NOT NULL DEFAULT '';
@@ -524,6 +528,7 @@ def init_db(seed=True):
             if seed and has_users:
                 ensure_academic_batches(con)
                 seed_programmes(con)
+            con.execute("UPDATE programmes SET active=0 WHERE lower(trim(name))='b.tech cse'")
             con.commit()
         except Exception:
             con.rollback()
@@ -542,6 +547,64 @@ def init_db(seed=True):
         ensure_academic_batches(con)
         seed_programmes(con)
     con.commit(); con.close()
+
+def cleanup_expired_uploads():
+    """Remove only expired image files and their image references, retaining all business records."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+    expired = (
+        ("faculty_attendance", "faculty_attendance",
+         "SELECT id,photo stored_name FROM faculty_attendance WHERE photo<>'' AND marked_at<=?"),
+        ("complaints", "complaints",
+         "SELECT id,photo stored_name FROM complaints WHERE photo<>'' AND created_at<=?"),
+        ("task_files", "tasks",
+         "SELECT id,stored_name FROM task_files WHERE kind='image' AND uploaded_at<=?"),
+    )
+    removed = 0
+    for table, folder, statement in expired:
+        for row in q(statement, (cutoff,)):
+            name = row["stored_name"]
+            if not name or os.path.basename(name) != name:
+                app.logger.error("Skipping unsafe expired upload reference in %s id=%s", table, row["id"])
+                continue
+            path = os.path.join(INST, "uploads", folder, name)
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                app.logger.exception("Could not remove expired image in %s id=%s", table, row["id"])
+                continue
+            try:
+                if table == "task_files":
+                    cursor = db().execute(
+                        "DELETE FROM task_files WHERE id=? AND stored_name=? AND kind='image' AND uploaded_at<=?",
+                        (row["id"], name, cutoff))
+                else:
+                    cursor = db().execute(
+                        f"UPDATE {table} SET photo='' WHERE id=? AND photo=? AND "
+                        + ("marked_at" if table == "faculty_attendance" else "created_at") + "<=?",
+                        (row["id"], name, cutoff))
+                db().commit()
+                removed += cursor.rowcount
+            except Exception:
+                db().rollback()
+                app.logger.exception("Could not clear expired image reference in %s id=%s", table, row["id"])
+    return removed
+
+def _image_cleanup_scheduler():
+    while True:
+        threading.Event().wait(6 * 60 * 60)
+        try:
+            with app.app_context():
+                cleanup_expired_uploads()
+        except Exception:
+            app.logger.exception("Scheduled image cleanup failed")
+
+@app.cli.command("cleanup-expired-images")
+def cleanup_expired_images_command():
+    with app.app_context():
+        removed = cleanup_expired_uploads()
+    print(f"Removed {removed} expired image file(s) and reference(s).")
 
 def seed_demo(con):
     def user(un, pw, role, name):
@@ -819,7 +882,7 @@ def dashboard():
     if role != "admin":
         abort(403)
     stats = dict(
-        students=q1("SELECT COUNT(*) c FROM students")["c"], faculty=q1("SELECT COUNT(*) c FROM faculty")["c"],
+        students=0, employees=0, faculty=0, librarians=0,
         notices=q1("SELECT COUNT(*) c FROM notices")["c"],
         open_c=q1("SELECT COUNT(*) c FROM complaints WHERE status IN('Pending','In Review','Escalated')")["c"],
         visitors=q1("SELECT COUNT(*) c FROM visitors WHERE status='Awaiting Approval'")["c"],
@@ -831,6 +894,10 @@ def dashboard():
         tasks_rejected=q1("SELECT COUNT(*) c FROM tasks WHERE status='Rejected'")["c"],
         registrations=q1("SELECT COUNT(*) c FROM admission_requests WHERE reg_code IS NOT NULL")["c"],
         bills_pending=q1("SELECT COUNT(*) c FROM payment_docs WHERE verification='Pending'")["c"])
+    account_counts = {r["role"]: r["c"] for r in
+                      q("SELECT role, COUNT(*) c FROM users WHERE active=1 GROUP BY role")}
+    stats.update(students=account_counts.get("student", 0), employees=account_counts.get("employee", 0),
+                 faculty=account_counts.get("faculty", 0), librarians=account_counts.get("library", 0))
     return render_template("dash_admin.html", stats=stats,
                            recent_regs=q("""SELECT a.reg_code, a.student_name, a.course, a.admission_fee_paise, a.created_at, u.full_name employee_name
                                             FROM admission_requests a JOIN users u ON u.id=a.created_by
@@ -844,10 +911,13 @@ YEAR_NAMES = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Fourth Yea
 
 def programme_names():
     """Every programme: those Admin defined plus any already used by a student or subject."""
-    names = [r[0] for r in q("SELECT name FROM programmes WHERE active=1 ORDER BY name")]
+    names = [r[0] for r in q("SELECT name FROM programmes WHERE active=1 ORDER BY name")
+             if r[0].strip().casefold() != "b.tech cse"]
     archived = {r[0].strip().casefold() for r in q("SELECT name FROM programmes WHERE active=0")}
     for r in q("SELECT programme FROM students UNION SELECT programme FROM subjects ORDER BY 1"):
-        if r[0] and r[0].strip().casefold() not in archived and r[0].lower() not in [n.lower() for n in names]:
+        if (r[0] and r[0].strip().casefold() != "b.tech cse"
+                and r[0].strip().casefold() not in archived
+                and r[0].lower() not in [n.lower() for n in names]):
             names.append(r[0])
     return sorted(names, key=str.lower)
 
@@ -1111,11 +1181,94 @@ def notice_delete(nid):
 @role_required("admin")
 def admin_users():
     role = request.args.get("role", "")
-    rows = q("""SELECT u.*, s.roll_no, s.programme, f.department FROM users u
-                LEFT JOIN students s ON s.user_id=u.id LEFT JOIN faculty f ON f.user_id=u.id
-                """ + ("WHERE u.role=? " if role in ROLES else "") + "ORDER BY u.role, u.full_name",
-             (role,) if role in ROLES else ())
-    return render_template("admin_users.html", rows=rows, role=role)
+    status = request.args.get("status", "active")
+    if status not in ("active", "inactive", "all"):
+        status = "active"
+    where, args = [], []
+    if role in ROLES:
+        where.append("u.role=?")
+        args.append(role)
+    if status != "all":
+        where.append("u.active=?")
+        args.append(1 if status == "active" else 0)
+    rows = q("""SELECT u.*, s.roll_no, s.programme,
+                       COALESCE(s.phone, f.phone, e.phone, '') AS phone,
+                       COALESCE(f.department, e.department, '') AS department,
+                       COALESCE(f.designation, e.designation, '') AS designation
+                FROM users u
+                LEFT JOIN students s ON s.user_id=u.id
+                LEFT JOIN faculty f ON f.user_id=u.id
+                LEFT JOIN employees e ON e.user_id=u.id
+                """ + ("WHERE " + " AND ".join(where) if where else "") + " ORDER BY u.role, u.full_name", args)
+    return render_template("admin_users.html", rows=rows, role=role, status=status)
+
+@app.route("/admin/search")
+@role_required("admin")
+def admin_search():
+    term = request.args.get("q", "").strip()[:100]
+    accounts, programmes, complaints_found = [], [], []
+    tasks_found, admissions_found, attendance_found = [], [], []
+    if term:
+        like = f"%{term}%"
+        for r in q("""SELECT u.id,u.full_name,u.username,u.role,u.active,
+                             COALESCE(s.roll_no,'') roll_no,
+                             COALESCE(s.programme,f.department,e.department,'') detail
+                      FROM users u LEFT JOIN students s ON s.user_id=u.id
+                      LEFT JOIN faculty f ON f.user_id=u.id LEFT JOIN employees e ON e.user_id=u.id
+                      WHERE u.full_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?
+                         OR COALESCE(s.roll_no,'') LIKE ? OR COALESCE(s.programme,'') LIKE ?
+                         OR COALESCE(f.department,'') LIKE ? OR COALESCE(e.department,'') LIKE ?
+                         OR COALESCE(s.phone,'') LIKE ? OR COALESCE(f.phone,'') LIKE ?
+                         OR COALESCE(e.phone,'') LIKE ?
+                      ORDER BY u.full_name LIMIT 15""",
+                     (like,) * 10):
+            accounts.append(dict(type="Account", title=r["full_name"],
+                                 detail=f'{ROLE_LABEL[r["role"]]} · {r["username"]}'
+                                        + (f' · {r["roll_no"]}' if r["roll_no"] else "")
+                                        + (f' · {r["detail"]}' if r["detail"] else "")
+                                        + (" · Inactive" if not r["active"] else ""),
+                                 url=url_for("admin_user_edit", uid=r["id"])))
+        for r in q("SELECT id,name,active FROM programmes WHERE name LIKE ? ORDER BY name LIMIT 15", (like,)):
+            programmes.append(dict(type="Programme", title=r["name"],
+                                   detail="Active" if r["active"] else "Inactive / archived",
+                                   url=url_for("admin_programmes") + f'#programme-{r["id"]}'))
+        for r in q("""SELECT c.id,c.category,c.description,c.status,u.full_name
+                      FROM complaints c JOIN users u ON u.id=c.user_id
+                      WHERE c.category LIKE ? OR c.description LIKE ? OR u.full_name LIKE ?
+                         OR CAST(c.id AS TEXT) LIKE ?
+                      ORDER BY c.id DESC LIMIT 15""", (like,) * 4):
+            complaints_found.append(dict(type="Complaint", title=f'#{r["id"]} · {r["category"]}',
+                                         detail=f'{r["full_name"]} · {r["status"]} · {r["description"][:120]}',
+                                         url=url_for("complaints") + f'#complaint-{r["id"]}'))
+        for r in q("""SELECT t.id,t.title,t.status,u.full_name
+                      FROM tasks t JOIN users u ON u.id=t.assigned_to
+                      WHERE t.title LIKE ? OR t.description LIKE ? OR u.full_name LIKE ?
+                         OR CAST(t.id AS TEXT) LIKE ?
+                      ORDER BY t.id DESC LIMIT 15""", (like,) * 4):
+            tasks_found.append(dict(type="Work assignment", title=f'#{r["id"]} · {r["title"]}',
+                                    detail=f'{r["full_name"]} · {r["status"]}',
+                                    url=url_for("admin_task_detail", tid=r["id"])))
+        for r in q("""SELECT a.id,a.student_name,a.course,a.reg_code,a.status,a.phone
+                      FROM admission_requests a
+                      WHERE a.student_name LIKE ? OR a.course LIKE ? OR a.reg_code LIKE ?
+                         OR a.phone LIKE ? OR CAST(a.id AS TEXT) LIKE ?
+                      ORDER BY a.id DESC LIMIT 15""", (like,) * 5):
+            admissions_found.append(dict(type="Admission", title=f'#{r["id"]} · {r["student_name"]}',
+                                         detail=f'{r["course"]} · {r["status"]}'
+                                                + (f' · {r["reg_code"]}' if r["reg_code"] else ""),
+                                         url=url_for("admin_admission_requests") + f'#admission-{r["id"]}'))
+        for r in q("""SELECT a.id,a.subject_text,a.topic,a.class_details,a.day,u.full_name
+                      FROM faculty_attendance a JOIN users u ON u.id=a.faculty_id
+                      WHERE a.subject_text LIKE ? OR a.topic LIKE ? OR a.class_details LIKE ?
+                         OR a.programme LIKE ? OR u.full_name LIKE ? OR CAST(a.id AS TEXT) LIKE ?
+                      ORDER BY a.id DESC LIMIT 15""", (like,) * 6):
+            attendance_found.append(dict(type="Faculty attendance", title=f'#{r["id"]} · {r["subject_text"]}',
+                                         detail=f'{r["full_name"]} · {r["day"]} · {r["topic"]} · {r["class_details"]}',
+                                         url=url_for("admin_faculty_attendance_detail", aid=r["id"])))
+    return render_template("admin_search.html", term=term, groups=(
+        ("Accounts", accounts), ("Programmes", programmes), ("Complaints", complaints_found),
+        ("Work assignments", tasks_found), ("Admissions", admissions_found),
+        ("Faculty attendance", attendance_found)))
 
 def admin_batch_options(include_inactive=False):
     where = "" if include_inactive else "WHERE active=1"
@@ -1141,6 +1294,14 @@ def admin_user_new():
                 flash("A unique roll number is required for students.", "err")
                 return render_template("admin_user_form.html", u=None, d=request.form, batches=admin_batch_options(),
                                        default_batch_id=current_batch_id())
+            student_programme = clean("programme", 60)
+            if role == "student" and (
+                    not student_programme
+                    or student_programme.strip().casefold() == "b.tech cse"
+                    or student_programme.casefold() not in {p.casefold() for p in programme_names()}):
+                flash("Choose an available programme for the student.", "err")
+                return render_template("admin_user_form.html", u=None, d=request.form, batches=admin_batch_options(),
+                                       default_batch_id=current_batch_id())
             batch_id = request.form.get("batch_id", type=int)
             if role == "student":
                 if batch_id and not q1("SELECT 1 FROM academic_batches WHERE id=? AND active=1", (batch_id,)):
@@ -1154,7 +1315,7 @@ def admin_user_new():
                       (un, generate_password_hash(pw), role, name, clean("email", 100))).lastrowid
             if role == "student":
                 run("INSERT INTO students(user_id,roll_no,programme,year,section,dob,phone,guardian,address,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (uid, roll, clean("programme", 60) or "B.Tech CSE", request.form.get("year", 1, type=int),
+                    (uid, roll, student_programme, request.form.get("year", 1, type=int),
                      clean("section", 5) or "A", clean("dob", 10), clean("phone", 15), clean("guardian", 100), clean("address", 200), batch_id))
             elif role == "faculty":
                 run("INSERT INTO faculty(user_id,department,designation,phone) VALUES(?,?,?,?)",
@@ -1194,16 +1355,27 @@ def admin_user_edit(uid):
         if q1("SELECT 1 FROM users WHERE username=? AND id<>?", (new_un, uid)):
             flash("That username is already taken.", "err")
             return render_template("admin_user_form.html", u=u, d=d, batches=batches)
+        pw = request.form.get("password", "")
+        if pw and len(pw) < 8:
+            flash("The new password must be at least 8 characters. No account changes were saved.", "err")
+            return render_template("admin_user_form.html", u=u, d=d, batches=batches)
         student_batch_id = None
         if u["role"] == "student":
             roll = clean("roll_no", 30)
+            student_programme = clean("programme", 60)
             dup = q1("SELECT 1 FROM students WHERE roll_no=? AND user_id<>?", (roll, uid))
             batch_value = request.form.get("batch_id", "")
             student_batch_id = request.form.get("batch_id", type=int)
             invalid_batch = batch_value and (
                 not student_batch_id or not q1("SELECT 1 FROM academic_batches WHERE id=?", (student_batch_id,)))
-            if not roll or dup or invalid_batch:
-                flash("A unique roll number and valid academic batch are required for students.", "err")
+            current_student = q1("SELECT programme FROM students WHERE user_id=?", (uid,))
+            allowed_programmes = {p.casefold() for p in programme_names()}
+            current_programme = current_student["programme"].strip().casefold() if current_student else ""
+            normalized_programme = student_programme.strip().casefold()
+            if (not roll or dup or invalid_batch or not student_programme
+                    or (normalized_programme not in allowed_programmes
+                        and normalized_programme != current_programme)):
+                flash("A unique roll number, valid programme and valid academic batch are required for students.", "err")
                 return render_template("admin_user_form.html", u=u, d=d, batches=batches)
         if new_un != u["username"]:
             run("UPDATE users SET username=? WHERE id=?", (new_un, uid))
@@ -1220,11 +1392,7 @@ def admin_user_edit(uid):
         elif u["role"] == "employee":
             run("UPDATE employees SET department=?, designation=?, phone=? WHERE user_id=?",
                 (clean("department", 60), clean("designation", 60), clean("phone", 15), uid))
-        pw = request.form.get("password", "")
         if pw:
-            if len(pw) < 8:
-                flash("Profile saved, but the new password was too short (minimum 8) and was not changed.", "warn")
-                return redirect(url_for("admin_users"))
             run("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), uid))
             audit("PASSWORD RESET", f"{u['username']}")
         audit("USER UPDATED", f"{u['role']} {u['username']}" + ("" if active else " (deactivated)"))
@@ -1271,6 +1439,8 @@ def admin_subjects():
         yr = request.form.get("year", type=int)
         if not (code and name and prog and yr and 1 <= yr <= 6):
             flash("All subject fields are required.", "err")
+        elif prog.casefold() not in {p.casefold() for p in programme_names()}:
+            flash("Choose an available programme.", "err")
         elif q1("SELECT 1 FROM subjects WHERE code=?", (code,)):
             flash("Subject code already exists.", "err")
         else:
@@ -1293,10 +1463,15 @@ def admin_subject_delete(sid):
 @app.route("/admin/programmes", methods=["GET", "POST"])
 @role_required("admin")
 def admin_programmes():
+    status = request.args.get("status", "active")
+    if status not in ("active", "inactive", "all"):
+        status = "active"
     if request.method == "POST":
         name, yrs = clean("name", 60), request.form.get("duration_years", type=int)
         if not name or not yrs or not 1 <= yrs <= 6:
             flash("Programme name and a duration of 1 to 6 years are required.", "err")
+        elif name.strip().casefold() == "b.tech cse":
+            flash("B.Tech CSE is no longer an available programme.", "err")
         else:
             row = q1("SELECT id FROM programmes WHERE name=?", (name,))
             if row:
@@ -1309,18 +1484,21 @@ def admin_programmes():
                 flash("Programme added. Its year-wise sections now appear under Academic Details and Student Attendance.", "ok")
         return redirect(url_for("admin_programmes"))
     counts = student_counts()
+    active_count = q1("SELECT COUNT(*) AS c FROM programmes WHERE active=1")["c"]
+    programme_filter = {"active": "WHERE p.active=1", "inactive": "WHERE p.active=0", "all": ""}[status]
     programmes = []
-    for row in q("""SELECT p.*,
+    for row in q(f"""SELECT p.*,
                            (SELECT COUNT(*) FROM students s WHERE lower(trim(s.programme))=lower(trim(p.name))) student_records,
                            (SELECT COUNT(*) FROM subjects s WHERE lower(trim(s.programme))=lower(trim(p.name))) subject_records,
                            (SELECT COUNT(*) FROM faculty_attendance f WHERE lower(trim(f.programme))=lower(trim(p.name))) attendance_records,
                            (SELECT COUNT(*) FROM admission_requests a WHERE lower(trim(a.course))=lower(trim(p.name))) admission_records
-                    FROM programmes p ORDER BY p.name"""):
+                    FROM programmes p {programme_filter} ORDER BY p.name"""):
         programme = dict(row)
         programme["year_counts"] = [(year, counts.get(row["name"], {}).get(year, 0))
                                     for year in programme_years(row["name"])]
         programmes.append(programme)
-    return render_template("admin_programmes.html", programmes=programmes)
+    return render_template("admin_programmes.html", programmes=programmes, status=status,
+                           active_count=active_count)
 
 @app.route("/admin/programmes/<int:pid>/edit", methods=["POST"])
 @role_required("admin")
@@ -1331,6 +1509,9 @@ def admin_programme_edit(pid):
     name, yrs = clean("name", 60), request.form.get("duration_years", type=int)
     if not name or not yrs or not 1 <= yrs <= 6:
         flash("Programme name and a duration of 1 to 6 years are required.", "err")
+        return redirect(url_for("admin_programmes"))
+    if name.strip().casefold() == "b.tech cse":
+        flash("B.Tech CSE is no longer an available programme.", "err")
         return redirect(url_for("admin_programmes"))
     con = db()
     con.execute("BEGIN IMMEDIATE")
@@ -1364,6 +1545,9 @@ def admin_programme_status(pid):
     if active not in ("0", "1"):
         abort(400)
     active = int(active)
+    if active and programme["name"].strip().casefold() == "b.tech cse":
+        flash("B.Tech CSE is no longer an available programme.", "err")
+        return redirect(url_for("admin_programmes"))
     run("UPDATE programmes SET active=? WHERE id=?", (active, pid))
     audit("PROGRAMME STATUS CHANGED", f"{programme['name']}: {'active' if active else 'inactive'}")
     flash(f"Programme {'activated' if active else 'deactivated'}.", "ok")
@@ -1387,16 +1571,14 @@ def admin_programme_delete(pid):
             f"SELECT COUNT(*) FROM {table} WHERE lower(trim({column}))=lower(trim(?))",
             (programme["name"],)).fetchone()[0]
     has_records = any(references.values())
+    con.execute("UPDATE programmes SET active=0 WHERE id=?", (pid,))
+    con.commit()
     if has_records or programme["name"].casefold() == "b.sc. agriculture".casefold():
-        con.execute("UPDATE programmes SET active=0 WHERE id=?", (pid,))
-        con.commit()
         audit("PROGRAMME ARCHIVED", f"{programme['name']}; linked records retained")
         flash("Programme archived because it is a built-in or has linked records. Student, registration, attendance and academic history were retained.", "warn")
     else:
-        con.execute("DELETE FROM programmes WHERE id=?", (pid,))
-        con.commit()
-        audit("PROGRAMME DELETED", programme["name"])
-        flash("Unused programme deleted.", "ok")
+        audit("PROGRAMME DELETED (ARCHIVED)", programme["name"])
+        flash("Programme removed from active lists and archived to prevent new selections.", "ok")
     return redirect(url_for("admin_programmes"))
 
 @app.route("/admin/audit")
@@ -1446,6 +1628,10 @@ for _m in (complaints_mod, employee_mod, visitors_mod, facatt_mod, library_mod, 
     _m.register(app, H)
 
 init_db()
+with app.app_context():
+    cleanup_expired_uploads()
+if not any(thread.name == "ges-image-cleanup" and thread.is_alive() for thread in threading.enumerate()):
+    threading.Thread(target=_image_cleanup_scheduler, name="ges-image-cleanup", daemon=True).start()
 
 if __name__ == "__main__":
     app.run(

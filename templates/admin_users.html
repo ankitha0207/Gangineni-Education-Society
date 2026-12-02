@@ -1,10 +1,20 @@
 {% extends 'base.html' %}{% block content %}
-<div class="page-head"><h1>Accounts</h1><a class="btn" href="{{ url_for('admin_user_new') }}">Add account</a></div>
+<div class="page-head"><h1>Accounts</h1><div><a class="btn ghost" href="{{ url_for('admin_search') }}">Global search</a> <a class="btn" href="{{ url_for('admin_user_new') }}">Add account</a></div></div>
 <p><a class="btn ghost sm" href="{{ url_for('admin_permissions') }}">Permissions</a> <a class="btn ghost sm" href="{{ url_for('admin_subjects') }}">Subjects</a> <a class="btn ghost sm" href="{{ url_for('admin_audit') }}">Activity log</a></p>
-<div class="tabs"><a href="{{ url_for('admin_users') }}" class="{{ 'on' if not role }}">All</a>{% for r in ['student','faculty','employee','receptionist','hr','ceo','chairman','admin'] %}<a href="{{ url_for('admin_users', role=r) }}" class="{{ 'on' if r==role }}">{{ ROLE_LABEL[r] }}</a>{% endfor %}</div>
-<div class="tablewrap"><table><tr><th>Name</th><th>Username</th><th>Role</th><th>Details</th><th>Status</th><th></th></tr>
-{% for u in rows %}<tr><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ ROLE_LABEL[u.role] }}</td><td class="small">{{ u.roll_no or '' }} {{ u.programme or u.department or '' }}</td>
+<div class="tabs"><a href="{{ url_for('admin_users', role=role if role in ROLE_LABEL else None, status='active') }}" class="{{ 'on' if status=='active' }}">Active</a>
+<a href="{{ url_for('admin_users', role=role if role in ROLE_LABEL else None, status='inactive') }}" class="{{ 'on' if status=='inactive' }}">Inactive</a>
+<a href="{{ url_for('admin_users', role=role if role in ROLE_LABEL else None, status='all') }}" class="{{ 'on' if status=='all' }}">All statuses</a></div>
+<div class="tabs"><a href="{{ url_for('admin_users', status=status) }}" class="{{ 'on' if not role }}">All roles</a>{% for r in ['student','faculty','employee','library','receptionist','hr','ceo','chairman','admin'] %}<a href="{{ url_for('admin_users', role=r, status=status) }}" class="{{ 'on' if r==role }}">{{ ROLE_LABEL[r] }}</a>{% endfor %}</div>
+<label for="account-search" class="small">Search accounts</label>
+<input id="account-search" type="search" autocomplete="off" placeholder="Name, registration ID, username, email, phone or role" style="max-width:520px">
+<p id="account-search-status" class="small muted" aria-live="polite"></p>
+<div class="tablewrap"><table id="accounts-table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Details</th><th>Status</th><th></th></tr></thead><tbody>
+{% for u in rows %}<tr data-search="{{ [u.id|string, u.full_name, u.username, u.email or '', u.role, ROLE_LABEL[u.role], 'librarian' if u.role=='library' else '', u.roll_no or '', u.phone or '', u.department or '', u.designation or '']|join(' ')|lower }}"><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ ROLE_LABEL[u.role] }}</td><td class="small">{{ u.roll_no or '' }} {{ u.programme or u.department or '' }}</td>
 <td><span class="pill {{ 'ok' if u.active else 'bad' }}">{{ 'Active' if u.active else 'Disabled' }}</span></td>
 <td><a class="btn ghost sm" href="{{ url_for('admin_user_edit', uid=u.id) }}">Edit</a>
 {% if u.role=='student' %}<a class="btn ghost sm" href="{{ url_for('admin_admission', uid=u.id) }}">Admission</a>{% endif %}
-{% if u.role!='admin' %}<form class="plain" method="post" action="{{ url_for('admin_user_delete', uid=u.id) }}" data-confirm="Delete {{ u.full_name }} and all their records? This cannot be undone."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endblock %}
+{% if u.role!='admin' %}<form class="plain" method="post" action="{{ url_for('admin_user_delete', uid=u.id) }}" data-confirm="Delete {{ u.full_name }} and all their records? This cannot be undone."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form>{% endif %}</td></tr>{% else %}<tr id="account-no-accounts"><td colspan="6" class="muted">No accounts match this filter.</td></tr>{% endfor %}
+<tr id="account-no-results" hidden><td colspan="6" class="muted">No accounts match your search.</td></tr>
+</tbody></table></div>
+<script src="{{ url_for('static', filename='js/admin-users-search.js') }}" defer></script>
+{% endblock %}

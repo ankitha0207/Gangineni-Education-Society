@@ -7,7 +7,7 @@
 <div class="row"><div><label>Programme *</label><select name="programme"><option value="">Choose programme</option>{% for p in programmes %}<option value="{{ p }}" {{ 'selected' if d.programme==p }}>{{ p }}</option>{% endfor %}</select></div>
 <div><label>Academic year *</label><select name="academic_year"><option value="">Choose year</option>{% for y in year_options %}<option value="{{ y }}" {{ 'selected' if d.academic_year==y|string }}>{{ y|yearname }}</option>{% endfor %}</select></div></div></div>
 <div><label>Topic being taught *</label><input name="topic" required maxlength="200" value="{{ d.topic }}"></div>
-<div><label>Class details *</label><input name="class_details" required maxlength="200" value="{{ d.class_details }}" placeholder="e.g. B.Tech CSE, Year 2, Sec A, Room 204"></div>
+<div><label>Class details *</label><input name="class_details" required maxlength="200" value="{{ d.class_details }}" placeholder="e.g. Programme, Year 2, Sec A, Room 204"></div>
 <div><label>Session *</label><select name="session" data-session-select required><option value="">Select a session</option>{% for name,label,timing,start,end in session_choices %}<option value="{{ name }}" data-timing="{{ timing }}" data-start="{{ start }}" data-end="{{ end }}" {{ 'selected' if d.session==name }}>{{ label }}</option>{% endfor %}</select><span class="hint" data-session-timing></span></div>
 <div data-extra-session hidden><label>Extra Session start time *</label><input type="time" name="custom_start" value="{{ d.custom_start }}"></div>
 <div data-extra-session hidden><label>Extra Session end time *</label><input type="time" name="custom_end" value="{{ d.custom_end }}"></div></div>

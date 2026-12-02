@@ -17,6 +17,7 @@ _AUTO_ID_TABLES = frozenset(
         "admission_documents",
         "admission_history",
         "admission_requests",
+        
         "attendance",
         "audit_log",
         "book_loans",
@@ -99,8 +100,8 @@ def _adapt_sql(query):
         flags=re.I,
     )
     sql = re.sub(
-        r"(?<![a-z0-9_])([a-z_][a-z0-9_]*\.)?username\s*=\s*\?",
-        lambda match: f"lower({match.group(1) or ''}username)=lower(?)",
+        r"(\b(?:WHERE|AND|OR)\s+)([a-z_][a-z0-9_]*\.)?username\s*=\s*\?",
+        lambda match: f"{match.group(1)}lower({match.group(2) or ''}username)=lower(?)",
         sql,
         flags=re.I,
     )

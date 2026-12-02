@@ -8,3 +8,6 @@ instance/
 app - Copy.py
 .env
 .DS_Store
+uploads/
+*.log
+venv/

@@ -8,9 +8,10 @@
 <div class="tabs"><a href="{{ url_for('complaints', view='inbox') }}" class="{{ 'on' if view=='inbox' }}">Needs my action</a>
 <a href="{{ url_for('complaints', view='escalated') }}" class="{{ 'on' if view=='escalated' }}">Escalated above me</a>
 <a href="{{ url_for('complaints', view='closed') }}" class="{{ 'on' if view=='closed' }}">Closed by me</a></div>{% endif %}
-{% for c in rows %}<div class="card"><b>#{{ c.id }} &middot; {{ c.category }}</b> {{ status_pill(c.status) }} <span class="pill info">With {{ LEVEL_NAME[c.level] }}</span>
+{% for c in rows %}<div class="card" id="complaint-{{ c.id }}"><b>#{{ c.id }} &middot; {{ c.category }}</b> {{ status_pill(c.status) }} <span class="pill info">With {{ LEVEL_NAME[c.level] }}</span>
 <p class="muted small">From {{ c.full_name }} ({{ ROLE_LABEL[c.urole] }}) &middot; {{ c.created_at|dt }}</p>
 <p style="white-space:pre-line">{{ c.description }}</p>
+{% if c.photo %}<a href="{{ url_for('complaint_photo', cid=c.id) }}" target="_blank" rel="noopener"><img class="vphoto" src="{{ url_for('complaint_photo', cid=c.id) }}" alt="Complaint picture" loading="lazy"></a>{% endif %}
 {% if c.status in OPEN and (view=='admin' or c.level==my_level) %}
 <form method="post" action="{{ url_for('complaint_action', cid=c.id) }}" class="actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 <label style="margin-top:0">Your note / response</label><textarea name="note" maxlength="3000" placeholder="Write a response, the resolution, or the reason for escalating"></textarea>

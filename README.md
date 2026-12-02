@@ -8,7 +8,8 @@ Sujathanagar, Visakhapatnam, Andhra Pradesh
 3. Visitors login (Receptionist): photo, name, mobile, person to meet, purpose -> OTP to the visitor's mobile -> Admin
    approval -> entry (check-in) -> exit (check-out). Entry is impossible before Admin approval. Records + CSV export for Admin.
 4. Faculty session-based attendance: faculty select a scheduled session (1st 9:00 AM–9:50 AM, 2nd 9:50 AM–10:40 AM,
-   3rd 10:40 AM–11:40 AM, 4th 11:40 AM–12:30 PM, 5th 1:20 PM–2:10 PM, 6th 2:10 PM–3:00 PM) or enter custom Extra
+   3rd 10:40 AM–11:40 AM, 4th 11:40 AM–12:30 PM, 5th 1:20 PM–2:10 PM, 6th 2:10 PM–3:00 PM,
+   7th 3:00 PM–4:00 PM, 8th 4:00 PM–5:00 PM) or enter custom Extra
    Session times, submit a classroom photo, subject and topic, then immediately mark the linked student roster. Catalogue
    subjects use their programme/year; an Other subject requires faculty to select its programme and academic year. Each
    session is stored separately, duplicate submissions are blocked, and student records are read-only to Admin for
@@ -49,7 +50,13 @@ Everything that existed before (student / faculty / admin logins, attendance, ma
 4. **Safe upgrade** - The schema migration adds nullable batch links and cohort settings without removing student or admission data. Existing registration numbers remain unchanged.
 
 ## Programme management
-Admin > Programmes supports adding programmes, editing names and durations, activating/deactivating, and a confirmed Delete action. Name edits update matching student, subject, attendance and admission labels without deleting their linked history. Delete archives programmes with linked records (and the built-in Agriculture programme); only unused programmes are physically removed. Archived programmes are omitted from new programme selections, while their existing records remain intact.
+Admin > Programmes supports adding programmes, editing names and durations, activating/deactivating, and a confirmed Delete action. The list opens on active programmes; inactive and archived programmes remain available under their own filter for reactivation. Name edits update matching student, subject, attendance and admission labels without deleting their linked history. Delete archives programmes rather than removing their database rows, preserving historical records and preventing the programme from being selected for new admissions. Only active programmes appear in new programme selections and the active programme count.
+B.Tech CSE is excluded from new programme selections and cannot be reactivated; its existing student, subject, attendance and academic records are retained.
+
+## Admin accounts, search and photo retention
+Admin > Accounts lists active accounts by default; use the status tabs to find inactive accounts and edit/reactivate them. Dashboard totals for students, employees, faculty and library staff count active accounts only. Admin > Global search searches accounts, programmes, complaints, work assignments, admissions and faculty attendance.
+Complaint submissions accept an optional JPG/PNG picture. Faculty attendance, complaint and employee-task images (not PDFs or other records) are removed after 30 days. Cleanup runs on application startup and every six hours while the web service is running; it can also be run manually with `flask --app app cleanup-expired-images`.
+The additive database upgrade adds a complaint-photo reference and marks B.Tech CSE inactive without deleting linked data.
 
 New tests: `python -m unittest tests.test_features`.
 

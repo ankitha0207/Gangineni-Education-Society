@@ -2,7 +2,9 @@
 <div class="page-head"><h1>Admin dashboard</h1><a class="btn" href="{{ url_for('admin_user_new') }}">Add account</a></div>
 <div class="cards">
  <div class="card stat"><b>{{ stats.students }}</b><span>Students</span></div>
+ <div class="card stat"><b>{{ stats.employees }}</b><span>Employees</span></div>
  <div class="card stat"><b>{{ stats.faculty }}</b><span>Faculty</span></div>
+ <div class="card stat"><b>{{ stats.librarians }}</b><span>Librarians</span></div>
  <div class="card stat"><b>{{ stats.open_c }}</b><span>Open complaints</span></div>
  <div class="card stat"><b>{{ stats.visitors }}</b><span>Visitors awaiting approval</span></div>
  <div class="card stat"><b>{{ stats.facatt }}</b><span>Faculty records to verify</span></div>
@@ -14,6 +16,7 @@
  <div class="card stat"><b>{{ stats.registrations }}</b><span>Student registrations</span></div>
  <div class="card stat"><b>{{ stats.bills_pending }}</b><span>Bills / receipts to verify</span></div></div>
 <div class="qa">
+ <a href="{{ url_for('admin_search') }}"><b>Global search</b><span>Search accounts, programmes, complaints, tasks, admissions and attendance</span></a>
  <a href="{{ url_for('admin_visitors') }}"><b>Visitor approvals {% if stats.visitors %}<span class="badge">{{ stats.visitors }}</span>{% endif %}</b><span>Approve or reject visitor requests</span></a>
  <a href="{{ url_for('admin_faculty_attendance') }}"><b>Faculty attendance {% if stats.facatt %}<span class="badge">{{ stats.facatt }}</span>{% endif %}</b><span>Monitor and download class photos and reports (read-only)</span></a>
  <a href="{{ url_for('complaints') }}"><b>Complaints</b><span>Monitor the escalation chain</span></a>

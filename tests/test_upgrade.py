@@ -314,27 +314,29 @@ class Fresh(Base):
 
     def test_other_subject_can_open_a_programme_linked_roster(self):
         response = self.mark(subject_id="", subject_other="Environmental Studies",
-                             programme="B.Tech CSE", academic_year="2")
+                             programme="B.Tech ECE", academic_year="2",
+                             class_details="B.Tech ECE Yr2 Sec A Room 204")
         self.assertIn("Student attendance is now available", response.get_data(as_text=True))
         page = self.fac.get("/faculty/attendance/1/students")
         self.assertEqual(page.status_code, 200)
         self.assertIn("Environmental Studies", page.get_data(as_text=True))
         self.post(self.fac, "/faculty/attendance/1/students",
-                  {"st_5": "P", "st_6": "A", "st_7": "P"}, "/faculty/attendance/1/students")
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance")[0][0], 3)
-        history = self.student.get("/attendance/5").get_data(as_text=True)
+                  {"st_8": "P", "st_9": "A"}, "/faculty/attendance/1/students")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance")[0][0], 2)
+        history = self.client("student", "ges2404", "Student@123").get("/attendance/8").get_data(as_text=True)
         self.assertIn("Environmental Studies", history)
         self.assertIn("1st Session", history)
-        admin_page = self.admin.get("/admin/student-attendance?programme=B.Tech+CSE&year=2&session=1st+Session")
+        admin_page = self.admin.get("/admin/student-attendance?programme=B.Tech+ECE&year=2&session=1st+Session")
         self.assertEqual(admin_page.status_code, 200)
         self.assertIn("Environmental Studies", admin_page.get_data(as_text=True))
-        export = self.admin.get("/admin/student-attendance?programme=B.Tech+CSE&year=2&download=csv")
+        export = self.admin.get("/admin/student-attendance?programme=B.Tech+ECE&year=2&download=csv")
         self.assertIn(b"Environmental Studies", export.data)
         self.assertIn(b"1st Session", export.data)
         self.assertIn("Environmental Studies",
-                      self.fac.get("/faculty/student-attendance?programme=B.Tech+CSE&year=2").get_data(as_text=True))
+                      self.fac.get("/faculty/student-attendance?programme=B.Tech+ECE&year=2").get_data(as_text=True))
         duplicate = self.mark(subject_id="", subject_other="Environmental Studies",
-                              programme="B.Tech CSE", academic_year="2")
+                              programme="B.Tech ECE", academic_year="2",
+                              class_details="B.Tech ECE Yr2 Sec A Room 204")
         self.assertIn("already been recorded for this session", duplicate.get_data(as_text=True))
 
     def test_other_subject_requires_a_valid_programme_and_year(self):
@@ -413,7 +415,7 @@ class Fresh(Base):
         import io
         self.post(self.admin, "/admin/fee-limits", {"min_fee": "1000", "max_fee": "100000"})     # Admin must configure fee limits first
         record = {"student_name": "Prospective Student", "phone": "9848012345", "admission_fee": "25000",
-                  "course": "B.Tech CSE", "admission_date": "2026-07-01"}
+                  "course": "B.Tech ECE", "admission_date": "2026-07-01"}
         self.post(self.emp, "/employee/admissions", record, files={
             "documents": (io.BytesIO(PNG), "identity.png")})
         admission = self.sql("SELECT id,status,created_by FROM admission_requests")[0]
@@ -474,22 +476,22 @@ class Fresh(Base):
         self.post(self.admin, "/admin/users/new", {
             "role": "student", "username": "sectionb", "password": "Passw0rd!",
             "full_name": "Other Section Student", "roll_no": "24GES999",
-            "programme": "B.Tech CSE", "year": "2", "section": "B"})
+            "programme": "B.Tech ECE", "year": "2", "section": "B"})
         csrf = tok(self.fac.get("/faculty/attendance").get_data(as_text=True))
         self.fac.post("/attendance/mark", data={
             "subject": "1", "day": self.A.today_ist().isoformat(), "st_5": "A", "_csrf": csrf},
             follow_redirects=True)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance")[0][0], 0)
-        self.mark()
+        self.mark(subject_id="5", class_details="B.Tech ECE Yr2 Sec A Room 204")
         self.assertNotIn("Other Section Student",
                          self.fac.get("/faculty/attendance/1/students").get_data(as_text=True))
         response = self.post(self.fac, "/faculty/attendance/1/students",
-                             {"st_5": "P", "st_6": "A", "st_7": "P"},
+                             {"st_8": "P", "st_9": "A"},
                              "/faculty/attendance/1/students")
         self.assertIn("Student attendance saved", response.get_data(as_text=True))
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance")[0][0], 3)
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM attendance WHERE day=?", (self.A.today_ist().isoformat(),))[0][0], 3)
-        self.post(self.fac, "/faculty/attendance/1/students", {"st_5": "A", "st_6": "P", "st_7": "A"},
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance")[0][0], 2)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM attendance WHERE day=?", (self.A.today_ist().isoformat(),))[0][0], 2)
+        self.post(self.fac, "/faculty/attendance/1/students", {"st_8": "A", "st_9": "P"},
                   "/faculty/attendance/1/students")
         self.assertEqual(self.sql("SELECT COUNT(*) FROM class_student_attendance WHERE verification='Verified'")[0][0], 0)
         self.assertIn("Linked student attendance", self.admin.get("/admin/faculty-attendance/1").get_data(as_text=True))
@@ -499,10 +501,13 @@ class Fresh(Base):
         con = sqlite3.connect(path)
         con.execute("PRAGMA foreign_keys=ON")
         legacy_schema = self.A.SCHEMA.replace(
-            ",'library','warden_girls','warden_boys'", "")
+            ",'library','warden_girls','warden_boys'", "").replace(
+            ", photo TEXT NOT NULL DEFAULT ''", "")
         con.executescript(legacy_schema + self.A.SCHEMA_V2)
         con.execute("INSERT INTO users(username,password_hash,role,full_name) VALUES('preserved','hash','admin','Preserved User')")
         uid = con.execute("SELECT id FROM users WHERE username='preserved'").fetchone()[0]
+        con.execute("INSERT INTO complaints(user_id,category,description) VALUES(?,?,?)",
+                    (uid, "Other", "Existing complaint retained through the photo-column migration."))
         con.execute("INSERT INTO students(user_id,roll_no,programme,year) VALUES(?,?,?,?)",
                     (uid, "KEEP-001", "B.Tech CSE", 2))
         con.execute("INSERT INTO admissions(user_id,admission_no,admission_date) VALUES(?,?,?)",
@@ -518,6 +523,8 @@ class Fresh(Base):
         con.commit()
         self.A.upgrade(con)
         self.assertEqual(con.execute("SELECT full_name FROM users WHERE id=?", (uid,)).fetchone()[0], "Preserved User")
+        self.assertIn("photo", [row[1] for row in con.execute("PRAGMA table_info(complaints)")])
+        self.assertEqual(con.execute("SELECT photo FROM complaints WHERE user_id=?", (uid,)).fetchone()[0], "")
         self.assertEqual(con.execute("SELECT admission_no FROM admissions WHERE user_id=?", (uid,)).fetchone()[0], "KEEP-ADM")
         self.assertEqual(con.execute("""SELECT b.start_year FROM students s
                                         JOIN academic_batches b ON b.id=s.batch_id WHERE s.user_id=?""",

@@ -2,7 +2,7 @@
 <div class="page-head"><h1>Employee admission records</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
 <div class="tabs"><a href="{{ url_for('admin_admission_requests') }}" class="{{ 'on' if not selected }}">All</a>
 {% for s in statuses %}<a href="{{ url_for('admin_admission_requests', status=s) }}" class="{{ 'on' if selected==s }}">{{ s }}</a>{% endfor %}</div>
-{% for a in rows %}<article class="card">
+{% for a in rows %}<article class="card" id="admission-{{ a.id }}">
 <div class="page-head"><div><h2>#{{ a.id }} &middot; {{ a.student_name }}{% if a.reg_code %} &middot; <span class="regcode">{{ a.reg_code }}</span>{% endif %}</h2><span class="muted small">{{ a.course }}{% if a.batch_start_year %} &middot; Batch {{ a.batch_start_year }}–{{ a.batch_end_year }}{% endif %} &middot; Submitted by {{ a.employee_name }} ({{ a.employee_username }}) &middot; {{ a.created_at|dt }}</span></div>
 <span class="pill {{ 'ok' if a.status=='Approved' else 'bad' if a.status=='Rejected' else 'warn' }}">{{ a.status }}</span></div>
 <div class="row small"><div><b>Contact:</b> {{ a.phone }}{% if a.email %} &middot; {{ a.email }}{% endif %}</div>

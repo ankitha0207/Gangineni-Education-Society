@@ -1,12 +1,15 @@
 {% extends 'base.html' %}{% block content %}
 <div class="page-head"><h1>Programmes</h1><a class="btn ghost" href="{{ url_for('admin_home') }}">Admin tools</a></div>
 <p class="muted">Each programme gets a section for every academic year (First Year, Second Year, ...) in Academic Details and Student Attendance.</p>
+<div class="tabs"><a href="{{ url_for('admin_programmes', status='active') }}" class="{{ 'on' if status=='active' }}">Active programmes ({{ active_count }})</a>
+<a href="{{ url_for('admin_programmes', status='inactive') }}" class="{{ 'on' if status=='inactive' }}">Inactive / archived</a>
+<a href="{{ url_for('admin_programmes', status='all') }}" class="{{ 'on' if status=='all' }}">All programmes</a></div>
 <form method="post" class="card inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 <div><label>Programme name</label><input name="name" required maxlength="60" list="pl"><datalist id="pl">{% for p in programme_names() %}<option>{{ p }}</option>{% endfor %}</datalist></div>
 <div><label>Duration (years)</label><select name="duration_years">{% for y in range(1,7) %}<option value="{{ y }}" {{ 'selected' if y==4 }}>{{ y }}</option>{% endfor %}</select></div>
 <button class="btn">Add / update programme</button></form>
 <div class="tablewrap"><table><tr><th>Programme</th><th>Year-wise students</th><th>Linked records</th><th>Status</th><th>Actions</th></tr>
-{% for p in programmes %}<tr>
+{% for p in programmes %}<tr id="programme-{{ p.id }}">
 <td><form method="post" action="{{ url_for('admin_programme_edit', pid=p.id) }}" class="inline">
 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 <div><label>Name</label><input name="name" value="{{ p.name }}" required maxlength="60"></div>
@@ -19,7 +22,7 @@
 <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 0 if p.active else 1 }}">
 <button class="btn ghost sm">{{ 'Deactivate' if p.active else 'Activate' }}</button></form>
 <form method="post" action="{{ url_for('admin_programme_delete', pid=p.id) }}" class="plain"
-      data-confirm="Delete or archive {{ p.name }}? If it has linked records, they will be retained and the programme archived.">
+      data-confirm="Remove {{ p.name }} from active programmes? It will be archived so existing records are retained.">
 <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn red sm">Delete</button></form></td>
-</tr>{% else %}<tr><td colspan="5" class="muted">No programmes have been added.</td></tr>{% endfor %}</table></div>
+</tr>{% else %}<tr><td colspan="5" class="muted">{% if status=='active' %}No active programmes.{% elif status=='inactive' %}No inactive or archived programmes.{% else %}No programmes have been added.{% endif %}</td></tr>{% endfor %}</table></div>
 {% endblock %}

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}{% block content %}
 <div class="page-head"><h1>Admin tools</h1></div>
 <div class="qa">
+ <a href="{{ url_for('admin_search') }}"><b>Global search</b><span>Find accounts, programmes, complaints, tasks, admissions and attendance</span></a>
  <a href="{{ url_for('admin_users') }}"><b>Accounts</b><span>Students, faculty, employees, library, wardens, receptionists, management</span></a>
  <a href="{{ url_for('admin_permissions') }}"><b>Permissions</b><span>Faculty and employee access rights</span></a>
  <a href="{{ url_for('admin_users', role='student') }}"><b>Student admissions</b><span>Edit admission details from each student's row</span></a>
