@@ -1,23 +1,28 @@
 {% extends 'base.html' %}{% from '_task.html' import status_pill, prio_pill, files_list, progress_bar, history %}{% block content %}
+{% set list_ep = 'faculty_tasks' if me.role=='faculty' else 'employee_tasks' %}
+{% set accept_ep = 'faculty_task_accept' if me.role=='faculty' else 'employee_task_accept' %}
+{% set reject_ep = 'faculty_task_reject' if me.role=='faculty' else 'employee_task_reject' %}
+{% set progress_ep = 'faculty_task_progress' if me.role=='faculty' else 'employee_task_progress' %}
+{% set complete_ep = 'faculty_task_complete' if me.role=='faculty' else 'employee_task_complete' %}
 <div class="page-head"><h1>My work assignments</h1><a class="btn ghost" href="{{ url_for('dashboard') }}">Dashboard</a></div>
-<div class="cards">{% for s in statuses %}<div class="card stat"><b>{{ counts[s] }}</b><span>{{ s }}</span></div>{% endfor %}</div>
-<div class="tabs"><a href="{{ url_for('employee_tasks') }}" class="{{ 'on' if not selected }}">All</a>{% for s in statuses %}<a href="{{ url_for('employee_tasks', status=s) }}" class="{{ 'on' if selected==s }}">{{ s }}</a>{% endfor %}</div>
+<div class="cards">{% for s in statuses %}<div class="card stat"><b>{{ counts[s] }}</b><span>{{ labels.get(s,s) }}</span></div>{% endfor %}</div>
+<div class="tabs"><a href="{{ url_for(list_ep) }}" class="{{ 'on' if not selected }}">All</a>{% for s in statuses %}<a href="{{ url_for(list_ep, status=s) }}" class="{{ 'on' if selected==s }}">{{ labels.get(s,s) }}</a>{% endfor %}</div>
 {% for t in rows %}<article class="card" id="task-{{ t.id }}">
-<div class="page-head"><div><h2>{{ t.title }}</h2><span class="muted small">Assigned {{ t.assigned_date|dmy }} by {{ t.assigned_by_name or 'Admin' }} &middot; Deadline <b>{{ t.deadline|dmy }}</b>{% if t.status in ('Assigned','Accepted','In Progress') and t.deadline < today %} <span class="pill bad">Overdue</span>{% endif %}</span></div>
+<div class="page-head"><div><h2>{{ t.title }}</h2><span class="muted small">Assigned {{ t.assigned_date|dmy }} by {{ t.assigned_by_name or 'Management' }} &middot; Deadline <b>{{ t.deadline|dmy }}</b>{% if t.status in ('Assigned','Accepted','In Progress') and t.deadline < today %} <span class="pill bad">Overdue</span>{% endif %}</span></div>
 <div>{{ prio_pill(t.priority) }} {{ status_pill(t) }}</div></div>
 <p style="white-space:pre-line">{{ t.description }}</p>
 {% if t.instructions %}<div class="actionbox"><b>Instructions</b><p style="white-space:pre-line;margin:.3rem 0 0">{{ t.instructions }}</p></div>{% endif %}
 <h3>Photographs &amp; documents</h3>{{ files_list(t) }}
 {% if t.status=='Assigned' %}
 <div class="actionbox"><b>Do you accept this task?</b>
-<div class="btnrow"><form method="post" action="{{ url_for('employee_task_accept', tid=t.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn teal">Accept</button></form></div>
-<form method="post" action="{{ url_for('employee_task_reject', tid=t.id) }}" class="inline" style="margin-top:.6rem"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Reason for rejecting (optional)</label><input name="reason" maxlength="500"></div><button class="btn ghost sm">Reject</button></form></div>
-{% elif t.status=='Rejected' %}<p class="muted">You rejected this task{% if t.rejection_reason %}: {{ t.rejection_reason }}{% endif %}. The Admin has been notified.</p>
+<div class="btnrow"><form method="post" action="{{ url_for(accept_ep, tid=t.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn teal">Accept</button></form></div>
+<form method="post" action="{{ url_for(reject_ep, tid=t.id) }}" class="inline" style="margin-top:.6rem"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Reason for rejecting (optional)</label><input name="reason" maxlength="500"></div><button class="btn ghost sm">Reject</button></form></div>
+{% elif t.status=='Rejected' %}<p class="muted">You rejected this task{% if t.rejection_reason %}: {{ t.rejection_reason }}{% endif %}. Management has been notified.</p>
 {% elif t.status in ('Accepted','In Progress') %}
 {{ progress_bar(t) }}<p class="small muted">{{ t.progress }}% complete</p>
-<form method="post" action="{{ url_for('employee_task_progress', tid=t.id) }}" class="inline actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<form method="post" action="{{ url_for(progress_ep, tid=t.id) }}" class="inline actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 <div><label>Progress (0&ndash;99 %)</label><input type="number" name="progress" min="0" max="99" required value="{{ t.progress }}"></div><div><label>Progress note</label><input name="note" maxlength="500"></div><button class="btn sm">Update progress</button></form>
-<form method="post" action="{{ url_for('employee_task_complete', tid=t.id) }}" class="inline" style="margin-top:.6rem" data-confirm="Mark this task as completed?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Completion note (optional)</label><input name="note" maxlength="500"></div><button class="btn teal sm">Mark completed</button></form>
+<form method="post" action="{{ url_for(complete_ep, tid=t.id) }}" class="inline" style="margin-top:.6rem" data-confirm="Mark this task as completed?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Completion note (optional)</label><input name="note" maxlength="500"></div><button class="btn teal sm">Mark completed</button></form>
 {% else %}<p><span class="pill ok">Completed</span> {{ t.completed_at|dt }}</p>{% endif %}
 {{ history(t) }}</article>
 {% else %}<p class="muted">No tasks {{ 'with this status' if selected else 'assigned to you yet' }}.</p>{% endfor %}{% endblock %}

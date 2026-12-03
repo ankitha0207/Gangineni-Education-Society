@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-head"><h1>Notice Board Management</h1><a class="btn" href="{{ url_for('management_notice_new') }}">Create notice</a></div>
+<div class="tabs">
+ <a href="{{ url_for('management_notices', status='active') }}" class="{{ 'on' if selected=='active' }}">Published</a>
+ <a href="{{ url_for('management_notices', status='draft') }}" class="{{ 'on' if selected=='draft' }}">Drafts</a>
+ <a href="{{ url_for('management_notices', status='archived') }}" class="{{ 'on' if selected=='archived' }}">Archived</a>
+ <a href="{{ url_for('management_notices', status='all') }}" class="{{ 'on' if selected=='all' }}">All</a>
+</div>
+{% for n in rows %}<article class="card">
+<div class="page-head"><div><span class="pill {{ 'bad' if n.archived else 'warn' if not n.published else 'ok' }}">{{ 'Archived' if n.archived else 'Draft' if not n.published else 'Published' }}</span>
+<span class="pill info">{{ n.category }}</span><h2>{{ n.title }}</h2>
+<span class="muted small">{{ n.notice_date|dmy }}{% if n.expires_on %} &middot; Expires {{ n.expires_on|dmy }}{% endif %}{% if n.author %} &middot; {{ n.author }}{% endif %}</span></div>
+<div class="btnrow"><a class="btn ghost sm" href="{{ url_for('management_notice_edit', nid=n.id) }}">Edit</a>
+{% if not n.archived and not n.published %}<form method="post" action="{{ url_for('management_notice_publish', nid=n.id) }}" data-confirm="Publish this notice?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn teal sm">Publish</button></form>{% endif %}
+<form method="post" action="{{ url_for('notice_archive', nid=n.id) }}" data-confirm="{{ 'Restore this notice?' if n.archived else 'Archive this notice? It will no longer appear on public notice boards.' }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ 'restore' if n.archived else 'archive' }}"><button class="btn {{ 'teal' if n.archived else 'ghost' }} sm">{{ 'Restore' if n.archived else 'Archive' }}</button></form></div></div>
+<p style="white-space:pre-line">{{ n.body }}</p>
+{% if n.files %}<div class="taskfiles">{% for f in n.files %}{% if f.kind=='image' %}<a class="thumb" href="{{ url_for('notice_file', nid=n.id, fid=f.id) }}" target="_blank" rel="noopener"><img src="{{ url_for('notice_file', nid=n.id, fid=f.id) }}" alt="{{ f.original_name }}" loading="lazy"><span>{{ f.original_name }}</span></a>{% else %}<a class="docchip" href="{{ url_for('notice_file', nid=n.id, fid=f.id) }}">&#128196; {{ f.original_name }}</a>{% endif %}{% endfor %}</div>{% endif %}
+</article>
+{% else %}<p class="muted">No notices in this view.</p>{% endfor %}{% endblock %}

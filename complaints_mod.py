@@ -159,6 +159,6 @@ def register(app, h):
                         "WHERE h.actor_id=? AND c.status IN ('Resolved','Rejected')", (g.user["id"],))["c"],
             total=h.q1("SELECT COUNT(*) c FROM complaints")["c"])
         return render_template("dash_management.html", inbox=inbox, stats=stats, me_level=me, LEVEL_NAME=h.LEVEL_NAME,
-                               notices=h.q("SELECT * FROM notices ORDER BY id DESC LIMIT 4"))
+                               notices=h.current_notices(4), tasks=h.task_stats())
     for r in HANDLERS:
         h.DASHBOARDS[r] = management_dashboard

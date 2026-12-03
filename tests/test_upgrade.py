@@ -85,10 +85,11 @@ class Fresh(Base):
     def test_every_page_renders_for_its_roles(self):
         self.new_visitor(); self.mark()
         pages = {"student": ["/dashboard", "/attendance", "/academics", "/notices", "/complaints", "/password"],
-                 "fac": ["/dashboard", "/faculty/attendance", "/attendance", "/academics", "/notices", "/complaints", "/attendance/mark?subject=1", "/marks/enter?subject=1"],
-                 "emp": ["/dashboard", "/employee/students", "/employee/students/5", "/notices", "/complaints"],
+                 "fac": ["/dashboard", "/faculty/attendance", "/faculty/tasks", "/attendance", "/academics", "/notices", "/complaints", "/attendance/mark?subject=1", "/marks/enter?subject=1"],
+                 "emp": ["/dashboard", "/employee/students", "/employee/students/5", "/employee/tasks", "/notices", "/complaints"],
                  "rec": ["/dashboard", "/reception/new", "/reception/records", "/reception/visitor/1", "/notices", "/complaints"],
-                 "hr": ["/dashboard", "/complaints", "/complaints?view=escalated", "/complaints?view=closed", "/notices"],
+                 "hr": ["/dashboard", "/complaints", "/complaints?view=escalated", "/complaints?view=closed", "/notices",
+                        "/management/tasks", "/management/tasks/new", "/management/notices", "/management/notices/new"],
                  "admin": ["/dashboard", "/admin", "/admin/users", "/admin/users?role=hr", "/admin/users/new", "/admin/users/5/edit", "/admin/users/6/edit",
                            "/admin/permissions", "/admin/subjects", "/admin/audit", "/admin/academic-years", "/admin/visitors", "/admin/visitors?status=Approved", "/reception/visitor/1",
                            "/admin/faculty-attendance", "/admin/faculty-attendance/1", "/admin/students/5/admission", "/complaints?level=2", "/attendance", "/academics", "/notices"]}
@@ -502,10 +503,16 @@ class Fresh(Base):
         con.execute("PRAGMA foreign_keys=ON")
         legacy_schema = self.A.SCHEMA.replace(
             ",'library','warden_girls','warden_boys'", "").replace(
-            ", photo TEXT NOT NULL DEFAULT ''", "")
+            ", photo TEXT NOT NULL DEFAULT ''", "").replace(
+            "email TEXT DEFAULT '', profile_photo TEXT NOT NULL DEFAULT '',",
+            "email TEXT DEFAULT '',").replace(
+            ",\n  notice_date TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '',\n"
+            "  published INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0", "")
         con.executescript(legacy_schema + self.A.SCHEMA_V2)
         con.execute("INSERT INTO users(username,password_hash,role,full_name) VALUES('preserved','hash','admin','Preserved User')")
         uid = con.execute("SELECT id FROM users WHERE username='preserved'").fetchone()[0]
+        con.execute("INSERT INTO notices(title,body,posted_by,created_at) VALUES(?,?,?,?)",
+                    ("Preserved notice", "Existing notice body.", uid, "2024-03-15 09:00:00"))
         con.execute("INSERT INTO complaints(user_id,category,description) VALUES(?,?,?)",
                     (uid, "Other", "Existing complaint retained through the photo-column migration."))
         con.execute("INSERT INTO students(user_id,roll_no,programme,year) VALUES(?,?,?,?)",
@@ -523,6 +530,11 @@ class Fresh(Base):
         con.commit()
         self.A.upgrade(con)
         self.assertEqual(con.execute("SELECT full_name FROM users WHERE id=?", (uid,)).fetchone()[0], "Preserved User")
+        self.assertIn("profile_photo", [row[1] for row in con.execute("PRAGMA table_info(users)")])
+        self.assertEqual(con.execute("SELECT profile_photo FROM users WHERE id=?", (uid,)).fetchone()[0], "")
+        self.assertEqual(con.execute(
+            "SELECT notice_date,expires_on,published,archived FROM notices WHERE title='Preserved notice'").fetchone(),
+            ("2024-03-15", "", 1, 0))
         self.assertIn("photo", [row[1] for row in con.execute("PRAGMA table_info(complaints)")])
         self.assertEqual(con.execute("SELECT photo FROM complaints WHERE user_id=?", (uid,)).fetchone()[0], "")
         self.assertEqual(con.execute("SELECT admission_no FROM admissions WHERE user_id=?", (uid,)).fetchone()[0], "KEEP-ADM")

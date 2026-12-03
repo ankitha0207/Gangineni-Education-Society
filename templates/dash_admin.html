@@ -11,8 +11,6 @@
  <div class="card stat"><b>{{ stats.admissions }}</b><span>Employee admissions pending review</span></div>
  <div class="card stat"><b>{{ stats.library_loans }}</b><span>Books currently issued</span></div>
  <div class="card stat"><b>{{ stats.hostel_out }}</b><span>Students currently outside</span></div>
- <div class="card stat"><b>{{ stats.tasks_open }}</b><span>Open employee tasks</span></div>
- <div class="card stat"><b>{{ stats.tasks_rejected }}</b><span>Tasks rejected by employees</span></div>
  <div class="card stat"><b>{{ stats.registrations }}</b><span>Student registrations</span></div>
  <div class="card stat"><b>{{ stats.bills_pending }}</b><span>Bills / receipts to verify</span></div></div>
 <div class="qa">
@@ -25,7 +23,6 @@
  <a href="{{ url_for('admin_student_attendance') }}"><b>Student attendance</b><span>Monitor and download linked session-wise class and student records (read-only)</span></a>
  <a href="{{ url_for('admin_library') }}"><b>Library</b><span>Inventory and borrowing reports</span></a>
  <a href="{{ url_for('admin_hostels') }}"><b>Hostels</b><span>Attendance, outings and pending returns</span></a>
- <a href="{{ url_for('admin_tasks') }}"><b>Work assignment {% if stats.tasks_rejected %}<span class="badge">{{ stats.tasks_rejected }}</span>{% endif %}</b><span>Assign tasks and monitor progress</span></a>
  <a href="{{ url_for('admin_fee_limits') }}"><b>Admission fee limits</b><span>Minimum and maximum fee (Admin only)</span></a>
  <a href="{{ url_for('admin_bills') }}"><b>Bills &amp; receipts {% if stats.bills_pending %}<span class="badge">{{ stats.bills_pending }}</span>{% endif %}</b><span>Search, verify and download</span></a>
  <a href="{{ url_for('admin_programmes') }}"><b>Programmes</b><span>Year-wise classification</span></a>

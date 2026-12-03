@@ -64,7 +64,7 @@ def register(app, h):
                             ORDER BY a.admission_date DESC, a.user_id DESC LIMIT 6""")
         return render_template("dash_employee.html", e=e, stats=stats, recent=recent, my_regs=my_regs,
                                tasks=h.task_stats(g.user["id"]),
-                               notices=h.q("SELECT * FROM notices ORDER BY id DESC LIMIT 4"))
+                               notices=h.current_notices(4))
     h.DASHBOARDS["employee"] = employee_dashboard
 
     @app.route("/employee/admissions", methods=["GET", "POST"])
@@ -254,8 +254,7 @@ def register(app, h):
                  facatt=h.q1("SELECT COUNT(*) c FROM faculty_attendance WHERE verification='Pending'")["c"],
                  complaints=h.q1("SELECT COUNT(*) c FROM complaints WHERE status IN ('Pending','In Review','Escalated')")["c"],
                  admissions=h.q1("SELECT COUNT(*) c FROM admission_requests WHERE status NOT IN('Approved','Rejected')")["c"],
-                 bills=h.q1("SELECT COUNT(*) c FROM payment_docs WHERE verification='Pending'")["c"],
-                 tasks=h.q1("SELECT COUNT(*) c FROM tasks WHERE status='Rejected'")["c"])
+                 bills=h.q1("SELECT COUNT(*) c FROM payment_docs WHERE verification='Pending'")["c"])
         return render_template("admin_home.html", c=c)
 
     @app.route("/admin/admissions")

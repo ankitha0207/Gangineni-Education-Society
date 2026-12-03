@@ -31,6 +31,7 @@ _AUTO_ID_TABLES = frozenset(
         "hostel_students",
         "marks",
         "notices",
+        "notice_files",
         "payment_doc_events",
         "payment_docs",
         "programmes",

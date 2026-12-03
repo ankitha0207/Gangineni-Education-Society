@@ -28,16 +28,18 @@ document.addEventListener('DOMContentLoaded',function(){
   });
 });
 
-/* Admin task board: show employee Accept / Reject / progress changes without a manual refresh */
+/* Task boards show Employee and Faculty Accept / Reject / progress changes without a manual refresh */
 document.addEventListener('DOMContentLoaded',function(){
   var el=document.getElementById('task-poll'); if(!el||!window.fetch)return;
   var cls={Completed:'ok',Rejected:'bad',Accepted:'info','In Progress':'info',Assigned:'warn'};
+  var label={Assigned:'Pending'};
   function tick(){
     fetch(el.dataset.url,{credentials:'same-origin',headers:{'Accept':'application/json'}}).then(function(r){return r.ok?r.json():null}).then(function(d){
       if(!d)return;
       Object.keys(d.tasks).forEach(function(id){
         var t=d.tasks[id],p=document.querySelector('[data-task-status="'+id+'"]'),b=document.querySelector('[data-task-progress="'+id+'"]');
-        if(p&&p.textContent!==t.status){p.textContent=t.status;p.className='pill '+(cls[t.status]||'')}
+        var text=label[t.status]||t.status;
+        if(p&&p.textContent!==text){p.textContent=text;p.className='pill '+(cls[t.status]||'')}
         if(b)b.style.width=t.progress+'%';
       });
       Object.keys(d.counts).forEach(function(s){var c=document.querySelector('[data-count="'+s+'"]'); if(c)c.textContent=d.counts[s]});

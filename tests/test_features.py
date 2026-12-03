@@ -1,6 +1,7 @@
 """Tests for: task assignment, admin-only fee limits, sequential registration codes, bills & receipts,
 programme / year-wise classification.  Run:  python -m unittest tests.test_features"""
-import io, os, shutil, sqlite3, sys, threading, unittest
+import io, os, shutil, sqlite3, sys, threading, time, unittest
+from datetime import timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.test_upgrade import Base, PNG, FAKE_PNG, tok
 
@@ -245,7 +246,8 @@ class Features(Base):
         self.assertEqual(self.admin.get("/tasks/1/files/1").status_code, 200)
         self.assertEqual(self.emp2.get("/tasks/1/files/1").status_code, 403)          # another employee cannot
         for n in ("fac", "student", "rec", "hr"):
-            self.assertEqual(getattr(self, n).get("/tasks/1/files/1").status_code, 403, n)
+            expected = 200 if n == "hr" else 403
+            self.assertEqual(getattr(self, n).get("/tasks/1/files/1").status_code, expected, n)
             self.assertEqual(getattr(self, n).get("/admin/tasks").status_code, 403, n)
             self.assertEqual(getattr(self, n).get("/employee/tasks").status_code, 403, n)
         self.assertEqual(self.emp.get("/admin/tasks").status_code, 403)
@@ -254,12 +256,194 @@ class Features(Base):
         self.assign(title="")
         self.assign(deadline="2026-11-01")                      # before the assigned date
         self.assign(priority="Whenever")
-        self.assign(employee=self.sql("SELECT id FROM users WHERE username='faculty1'")[0][0])      # not an employee
+        self.assign(employee=self.sql("SELECT id FROM users WHERE username='ges2401'")[0][0])      # not staff
         t = tok(self.admin.get("/admin/tasks/new").get_data(as_text=True))
         self.admin.post("/admin/tasks/new", data={"title": "x", "description": "y", "priority": "Low", "assigned_to": str(self.emp_id),
                         "assigned_date": "2026-11-27", "deadline": "2026-12-01", "_csrf": t, "files": (io.BytesIO(b"plain text"), "a.pdf")},
                         content_type="multipart/form-data")
         self.assertEqual(self.sql("SELECT COUNT(*) FROM tasks")[0][0], 0)
+
+    def test_management_assigns_work_to_faculty_and_employees(self):
+        today = self.A.today_ist()
+        assigned_date = today.isoformat()
+        deadline = (today + timedelta(days=7)).isoformat()
+        faculty_id = self.sql("SELECT id FROM users WHERE username='faculty1'")[0][0]
+        data = {"title": "Faculty lesson plan", "description": "Prepare the lesson plan for next week.",
+                "instructions": "Share it with the department.", "priority": "High",
+                "assigned_to": str(faculty_id), "assigned_date": assigned_date, "deadline": deadline}
+        response = self.post(self.hr, "/management/tasks/new", data, files={
+            "files": [(io.BytesIO(PNG), "lesson.png"), (io.BytesIO(PDF), "lesson.pdf")]
+        })
+        self.assertIn("Task assigned", response.get_data(as_text=True))
+        task_id = self.sql("SELECT id FROM tasks WHERE title='Faculty lesson plan'")[0][0]
+        self.assertEqual(self.sql("SELECT assigned_to,status FROM tasks WHERE id=?", (task_id,))[0],
+                         (faculty_id, "Assigned"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM task_files WHERE task_id=?", (task_id,))[0][0], 2)
+        self.assertIn("Faculty lesson plan", self.fac.get("/faculty/tasks").get_data(as_text=True))
+        fac2 = self.client("faculty", "faculty2", "Faculty@123")
+        self.assertNotIn("Faculty lesson plan", fac2.get("/faculty/tasks").get_data(as_text=True))
+        file_response = self.fac.get(f"/tasks/{task_id}/files/1")
+        self.assertEqual(file_response.status_code, 200)
+        file_response.close()
+
+        edit = dict(data, title="Updated faculty lesson plan")
+        self.post(self.hr, f"/management/tasks/{task_id}/edit", edit)
+        self.assertEqual(self.sql("SELECT title FROM tasks WHERE id=?", (task_id,))[0][0],
+                         "Updated faculty lesson plan")
+        self.post(self.fac, f"/faculty/tasks/{task_id}/accept", page="/faculty/tasks")
+        self.assertEqual(self.sql("SELECT status FROM tasks WHERE id=?", (task_id,))[0][0], "Accepted")
+
+        employee_data = dict(data, title="Employee office work",
+                             assigned_to=str(self.emp_id), priority="Medium")
+        self.post(self.hr, "/management/tasks/new", employee_data)
+        employee_task = self.sql("SELECT id FROM tasks WHERE title='Employee office work'")[0][0]
+        self.assertIn("Employee office work", self.emp.get("/employee/tasks").get_data(as_text=True))
+        self.post(self.emp, f"/employee/tasks/{employee_task}/reject",
+                  {"reason": "Schedule conflict"}, "/employee/tasks")
+        self.assertEqual(self.sql("SELECT status,rejection_reason FROM tasks WHERE id=?", (employee_task,))[0],
+                         ("Rejected", "Schedule conflict"))
+        self.assertEqual(self.hr.get("/management/tasks/status.json").get_json()["tasks"][str(employee_task)]["status"],
+                         "Rejected")
+        self.assertIn("1 rejected", self.hr.get("/dashboard").get_data(as_text=True))
+
+        self.assertNotIn('href="/admin/tasks"', self.admin.get("/dashboard").get_data(as_text=True))
+        self.assertNotIn('href="/admin/tasks"', self.admin.get("/admin").get_data(as_text=True))
+        self.assertEqual(self.admin.get("/management/tasks").status_code, 403)
+        self.assertEqual(self.hr.get("/admin/tasks").status_code, 403)
+
+    def test_account_photos_optional_editable_and_excluded_from_cleanup(self):
+        no_photo = self.post(self.admin, "/admin/users/new", {
+            "role": "employee", "username": "photodefault", "password": "Passw0rd!",
+            "full_name": "Default Avatar User",
+        }, "/admin/users/new")
+        self.assertIn("created.", no_photo.get_data(as_text=True))
+        default_id = self.sql("SELECT id FROM users WHERE username='photodefault'")[0][0]
+        default_user = self.client("employee", "photodefault", "Passw0rd!")
+        self.assertIn("/static/img/default-profile.svg",
+                      default_user.get("/dashboard").get_data(as_text=True))
+        self.assertEqual(self.sql("SELECT profile_photo FROM users WHERE id=?", (default_id,))[0][0], "")
+
+        self.post(self.admin, "/admin/users/new", {
+            "role": "employee", "username": "profilephoto", "password": "Passw0rd!",
+            "full_name": "Profile Photo User", "department": "Office",
+        }, "/admin/users/new", files={"profile_photo": (io.BytesIO(PNG), "profile.png")})
+        uid = self.sql("SELECT id FROM users WHERE username='profilephoto'")[0][0]
+        first_photo = self.sql("SELECT profile_photo FROM users WHERE id=?", (uid,))[0][0]
+        first_path = os.path.join(self.A.PROFILE_PHOTO_DIR, first_photo)
+        self.assertTrue(os.path.isfile(first_path))
+        user = self.client("employee", "profilephoto", "Passw0rd!")
+        self.assertIn(f"/users/{uid}/photo", user.get("/dashboard").get_data(as_text=True))
+        photo_response = user.get(f"/users/{uid}/photo")
+        self.assertEqual(photo_response.status_code, 200)
+        photo_response.close()
+
+        edit = {"username": "profilephoto", "full_name": "Profile Photo User Edited", "email": "",
+                "department": "Office", "designation": "", "phone": "", "active": "on"}
+        self.post(self.admin, f"/admin/users/{uid}/edit", edit, f"/admin/users/{uid}/edit",
+                  files={"profile_photo": (io.BytesIO(PNG), "replacement.jpg")})
+        new_photo = self.sql("SELECT profile_photo FROM users WHERE id=?", (uid,))[0][0]
+        self.assertNotEqual(first_photo, new_photo)
+        self.assertFalse(os.path.exists(first_path))
+        self.assertTrue(os.path.isfile(os.path.join(self.A.PROFILE_PHOTO_DIR, new_photo)))
+
+        user_count = self.sql("SELECT COUNT(*) FROM users")[0][0]
+        invalid = self.post(self.admin, "/admin/users/new", {
+            "role": "employee", "username": "invalidphoto", "password": "Passw0rd!",
+            "full_name": "Invalid Photo User",
+        }, "/admin/users/new", files={"profile_photo": (io.BytesIO(b"not an image"), "bad.png")})
+        self.assertIn("real JPG or PNG", invalid.get_data(as_text=True))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM users")[0][0], user_count)
+
+        manager_id = self.sql("SELECT id FROM users WHERE username='hr1'")[0][0]
+        self.post(self.hr, "/profile/photo", {}, "/dashboard",
+                  files={"profile_photo": (io.BytesIO(PNG), "manager.png")})
+        manager_photo = self.sql("SELECT profile_photo FROM users WHERE id=?", (manager_id,))[0][0]
+        manager_path = os.path.join(self.A.PROFILE_PHOTO_DIR, manager_photo)
+        self.assertTrue(os.path.isfile(manager_path))
+        old_time = time.time() - 40 * 24 * 60 * 60
+        os.utime(manager_path, (old_time, old_time))
+        with self.app.app_context():
+            self.A.cleanup_expired_uploads()
+        self.assertTrue(os.path.isfile(manager_path))
+        self.assertEqual(self.sql("SELECT profile_photo FROM users WHERE id=?", (manager_id,))[0][0],
+                         manager_photo)
+        replacement_path = os.path.join(self.A.PROFILE_PHOTO_DIR, new_photo)
+        self.post(self.admin, f"/admin/users/{uid}/delete", {}, "/admin/users")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE id=?", (uid,))[0][0], 0)
+        self.assertFalse(os.path.exists(replacement_path))
+
+    def test_management_notice_lifecycle_visibility_and_permissions(self):
+        today = self.A.today_ist()
+        notice_date = today.isoformat()
+        expires = (today + timedelta(days=5)).isoformat()
+        response = self.post(self.hr, "/management/notices/new", {
+            "title": "Campus safety notice", "body": "Please use the west entrance this week.",
+            "category": "General", "notice_date": notice_date, "expires_on": expires,
+            "published": "1",
+        }, files={"files": [(io.BytesIO(PNG), "campus.png"), (io.BytesIO(PDF), "details.pdf")]})
+        self.assertIn("Notice created.", response.get_data(as_text=True))
+        notice_id = self.sql("SELECT id FROM notices WHERE title='Campus safety notice'")[0][0]
+        self.assertEqual(self.sql("SELECT published,archived FROM notices WHERE id=?", (notice_id,))[0], (1, 0))
+        files = self.sql("SELECT id,stored_name,kind FROM notice_files WHERE notice_id=? ORDER BY id", (notice_id,))
+        self.assertEqual([row[2] for row in files], ["image", "document"])
+        self.post(self.hr, f"/management/notices/{notice_id}/edit", {
+            "title": "Campus safety notice updated", "body": "Use the west entrance this week.",
+            "category": "General", "notice_date": notice_date, "expires_on": expires,
+            "published": "1",
+        })
+        self.assertEqual(self.sql("SELECT title FROM notices WHERE id=?", (notice_id,))[0][0],
+                         "Campus safety notice updated")
+        for role in ("student", "fac", "emp"):
+            page = getattr(self, role).get("/notices").get_data(as_text=True)
+            self.assertIn("Campus safety notice updated", page, role)
+            dashboard = getattr(self, role).get("/dashboard").get_data(as_text=True)
+            self.assertIn("Campus safety notice updated", dashboard, role)
+        image_response = self.student.get(f"/notices/{notice_id}/files/{files[0][0]}")
+        pdf_response = self.emp.get(f"/notices/{notice_id}/files/{files[1][0]}")
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response.mimetype, "application/pdf")
+        image_response.close()
+        pdf_response.close()
+
+        draft = self.post(self.hr, "/management/notices/new", {
+            "title": "Draft only", "body": "Not yet published.", "category": "Academic",
+            "notice_date": notice_date, "expires_on": "", "published": "0",
+        }, "/management/notices/new")
+        self.assertIn("Notice created.", draft.get_data(as_text=True))
+        draft_id = self.sql("SELECT id FROM notices WHERE title='Draft only'")[0][0]
+        self.assertNotIn("Draft only", self.student.get("/notices").get_data(as_text=True))
+        self.post(self.hr, f"/management/notices/{draft_id}/publish", {}, "/management/notices")
+        self.assertIn("Draft only", self.student.get("/notices").get_data(as_text=True))
+
+        past = today - timedelta(days=10)
+        yesterday = today - timedelta(days=1)
+        self.post(self.hr, "/management/notices/new", {
+            "title": "Expired notice", "body": "This has expired.", "category": "General",
+            "notice_date": past.isoformat(), "expires_on": yesterday.isoformat(), "published": "1",
+        })
+        self.assertNotIn("Expired notice", self.student.get("/notices").get_data(as_text=True))
+
+        list_page = self.hr.get("/management/notices").get_data(as_text=True)
+        self.assertIn("data-confirm=", list_page)
+        self.post(self.hr, f"/management/notices/{notice_id}/archive", {"action": "archive"},
+                  "/management/notices")
+        self.assertEqual(self.sql("SELECT archived FROM notices WHERE id=?", (notice_id,))[0][0], 1)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM notice_files WHERE notice_id=?", (notice_id,))[0][0], 2)
+        self.assertEqual(self.student.get(f"/notices/{notice_id}/files/{files[0][0]}").status_code, 404)
+        manager_file = self.hr.get(f"/notices/{notice_id}/files/{files[0][0]}")
+        self.assertEqual(manager_file.status_code, 200)
+        manager_file.close()
+        self.assertNotIn("Campus safety notice", self.student.get("/notices").get_data(as_text=True))
+        self.post(self.hr, f"/management/notices/{notice_id}/archive", {"action": "restore"},
+                  "/management/notices?status=archived")
+        self.assertEqual(self.sql("SELECT archived FROM notices WHERE id=?", (notice_id,))[0][0], 0)
+        self.assertIn("Campus safety notice updated", self.student.get("/notices").get_data(as_text=True))
+
+        for client in (self.admin, self.fac, self.emp):
+            self.assertEqual(client.get("/management/notices").status_code, 403)
+            token = tok(client.get("/dashboard").get_data(as_text=True))
+            self.assertEqual(client.post("/management/notices/new", data={"_csrf": token}).status_code, 403)
 
     def test_accept_reject_progress_complete_reflected_for_admin(self):
         self.assign("Task A", files=False); self.assign("Task B", files=False)
@@ -297,7 +481,7 @@ class Features(Base):
         for s in ("Accepted", "half done", "Completed", "all filed"):
             self.assertIn(s, hist)
         # admin dashboard shows the rejection and the admin can reassign it
-        self.assertIn("Tasks rejected by employees", self.admin.get("/dashboard").get_data(as_text=True))
+        self.assertIn("1 rejected", self.hr.get("/dashboard").get_data(as_text=True))
         self.post(self.admin, "/admin/tasks/2/reassign", {"assigned_to": str(self.emp2_id), "deadline": "2026-12-10"}, "/admin/tasks/2")
         self.assertEqual(self.sql("SELECT status, assigned_to FROM tasks WHERE id=2")[0], ("Assigned", self.emp2_id))
         self.assertIn("Task B", self.emp2.get("/employee/tasks").get_data(as_text=True))
@@ -333,7 +517,7 @@ class Features(Base):
             "faculty_id": str(faculty_id), "can_marks": "on", "can_attendance": "on",
         }, "/admin/permissions")
         self.assertEqual(self.sql("SELECT can_marks,can_attendance,can_notices FROM faculty WHERE user_id=?",
-                                  (faculty_id,))[0], (1, 1, 0))
+                                  (faculty_id,))[0], (1, 1, 1))
 
         edit.update({"active": "on", "full_name": "Anil Kumar Restored"})
         self.post(self.admin, f"/admin/users/{uid}/edit", edit, f"/admin/users/{uid}/edit")

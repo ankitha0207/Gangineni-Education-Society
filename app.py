@@ -8,11 +8,14 @@ from flask import (Flask, g, render_template, request, redirect, url_for,
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from db import INTEGRITY_ERRORS, connect_postgres, is_unique_violation, use_sqlite
+from uploads import read_documents, save_photo, send_document, send_photo, write_documents
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 INST = os.environ.get("GES_INSTANCE") or os.path.join(BASE, "instance")
 os.makedirs(INST, exist_ok=True)
 DB = os.path.join(INST, "ges.db")
+PROFILE_PHOTO_DIR = os.path.join(INST, "uploads", "profile_photos")
+NOTICE_UPLOAD_DIR = os.path.join(INST, "uploads", "notices")
 
 def _secret():
     p = os.path.join(INST, "secret.key")
@@ -42,6 +45,7 @@ ROLES = ("student", "faculty", "admin", "employee", "receptionist", "hr", "ceo",
 LOGIN_GROUPS = {"student": ("student",), "faculty": ("faculty",), "employee": ("employee",),
                 "receptionist": ("receptionist",), "management": ("hr", "ceo", "chairman"), "admin": ("admin",)}
 LOGIN_GROUPS.update({"library": ("library",), "warden_girls": ("warden_girls",), "warden_boys": ("warden_boys",)})
+MANAGEMENT_ROLES = LOGIN_GROUPS["management"]
 LOGIN_TITLES = {"student": "Student", "faculty": "Faculty", "employee": "Employee",
                 "receptionist": "Receptionist (Visitors)", "management": "Management", "admin": "Admin",
                 "library": "Library Staff", "warden_girls": "Warden 1 (Girls Hostel)",
@@ -70,7 +74,7 @@ CREATE TABLE IF NOT EXISTS users(
   username TEXT UNIQUE NOT NULL COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN('student','faculty','admin','employee','receptionist','hr','ceo','chairman','library','warden_girls','warden_boys')),
-  full_name TEXT NOT NULL, email TEXT DEFAULT '',
+  full_name TEXT NOT NULL, email TEXT DEFAULT '', profile_photo TEXT NOT NULL DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS students(
@@ -106,7 +110,9 @@ CREATE TABLE IF NOT EXISTS notices(
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'General',
   posted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  notice_date TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '',
+  published INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS complaints(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -142,6 +148,13 @@ def q(sql, args=()):
 
 def q1(sql, args=()):
     return db().execute(sql, args).fetchone()
+
+def current_notices(limit=4):
+    day = today_ist().isoformat()
+    return q("""SELECT * FROM notices
+                WHERE published=1 AND archived=0 AND notice_date<>'' AND substr(notice_date,1,10)<=?
+                  AND (expires_on='' OR expires_on>=?)
+                ORDER BY notice_date DESC,id DESC LIMIT ?""", (day, day, limit))
 
 def run(sql, args=()):
     c = db().execute(sql, args)
@@ -329,19 +342,36 @@ NEW_USERS_DDL = """CREATE TABLE users_new(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN('student','faculty','admin','employee','receptionist','hr','ceo','chairman','library','warden_girls','warden_boys')),
-  full_name TEXT NOT NULL, email TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+  full_name TEXT NOT NULL, email TEXT DEFAULT '', profile_photo TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"""
+
+SCHEMA_V5 = """
+CREATE TABLE IF NOT EXISTS notice_files(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+  stored_name TEXT NOT NULL, original_name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN('image','document')),
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS ix_notice_files_notice ON notice_files(notice_id,id);
+"""
 
 def upgrade(con):
     """Bring a database made by an older GES version up to date WITHOUT losing any data."""
     row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()
     if row and not all(role in row[0] for role in ("receptionist", "library", "warden_girls", "warden_boys")):
+        user_cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+        photo_expr = "profile_photo" if "profile_photo" in user_cols else "''"
         con.execute("PRAGMA foreign_keys=OFF")
         con.executescript("BEGIN;" + NEW_USERS_DDL +
-                          "INSERT INTO users_new(id,username,password_hash,role,full_name,email,active,created_at) "
-                          "SELECT id,username,password_hash,role,full_name,email,active,created_at FROM users;"
+                          "INSERT INTO users_new(id,username,password_hash,role,full_name,email,profile_photo,active,created_at) "
+                          f"SELECT id,username,password_hash,role,full_name,email,{photo_expr},active,created_at FROM users;"
                           "DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT;")
         con.execute("PRAGMA foreign_keys=ON")
+    user_cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+    if "profile_photo" not in user_cols:
+        con.execute("ALTER TABLE users ADD COLUMN profile_photo TEXT NOT NULL DEFAULT ''")
     cols = [r[1] for r in con.execute("PRAGMA table_info(complaints)")]
     if "level" not in cols:
         con.execute("ALTER TABLE complaints ADD COLUMN level INTEGER NOT NULL DEFAULT 1")
@@ -376,6 +406,18 @@ def upgrade(con):
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_admission_reg_code ON admission_requests(reg_code) WHERE reg_code IS NOT NULL")
     con.executescript(SCHEMA_V3)
     con.executescript(SCHEMA_V4)
+    notice_cols = {r[1] for r in con.execute("PRAGMA table_info(notices)")}
+    notice_additions = {
+        "notice_date": "TEXT NOT NULL DEFAULT ''",
+        "expires_on": "TEXT NOT NULL DEFAULT ''",
+        "published": "INTEGER NOT NULL DEFAULT 1",
+        "archived": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, declaration in notice_additions.items():
+        if name not in notice_cols:
+            con.execute(f"ALTER TABLE notices ADD COLUMN {name} {declaration}")
+    con.execute("UPDATE notices SET notice_date=substr(created_at,1,10) WHERE notice_date=''")
+    con.executescript(SCHEMA_V5)
     for table in ("students", "admission_requests"):
         cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         if "batch_id" not in cols:
@@ -495,9 +537,14 @@ def init_db(seed=True):
         con = connect_postgres()
         try:
             con.execute("SELECT pg_advisory_xact_lock(8429103)")
-            for schema in (SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4):
+            for schema in (SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
                 con.executescript(schema)
             con.executescript("""
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo TEXT NOT NULL DEFAULT '';
+                ALTER TABLE notices ADD COLUMN IF NOT EXISTS notice_date TEXT NOT NULL DEFAULT '';
+                ALTER TABLE notices ADD COLUMN IF NOT EXISTS expires_on TEXT NOT NULL DEFAULT '';
+                ALTER TABLE notices ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+                ALTER TABLE notices ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1;
                 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS resolved_at TEXT;
                 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS photo TEXT NOT NULL DEFAULT '';
@@ -524,6 +571,7 @@ def init_db(seed=True):
                 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_ci ON users(lower(username));
                 CREATE UNIQUE INDEX IF NOT EXISTS ux_programmes_name_ci ON programmes(lower(name));
             """)
+            con.execute("UPDATE notices SET notice_date=substr(created_at,1,10) WHERE notice_date=''")
             has_users = con.execute("SELECT EXISTS(SELECT 1 FROM users LIMIT 1)").fetchone()[0]
             if seed and has_users:
                 ensure_academic_batches(con)
@@ -546,6 +594,7 @@ def init_db(seed=True):
         seed_admissions(con)
         ensure_academic_batches(con)
         seed_programmes(con)
+    con.execute("UPDATE notices SET notice_date=substr(created_at,1,10) WHERE notice_date=''")
     con.commit(); con.close()
 
 def cleanup_expired_uploads():
@@ -767,7 +816,7 @@ def healthz():
 
 @app.route("/")
 def home():
-    notices = q("SELECT title, category, created_at FROM notices ORDER BY id DESC LIMIT 3")
+    notices = current_notices(3)
     return render_template("home.html", notices=notices)
 
 @app.route("/login/<role>", methods=["GET", "POST"])
@@ -822,6 +871,50 @@ def change_password():
             return redirect(url_for("dashboard"))
     return render_template("password.html")
 
+
+@app.route("/profile/photo", methods=["POST"])
+@role_required("admin", *MANAGEMENT_ROLES)
+def profile_photo_update():
+    photo, err = save_photo(request.files.get("profile_photo"), PROFILE_PHOTO_DIR)
+    if err:
+        flash(err, "err")
+        return redirect(url_for("dashboard"))
+    old_photo = g.user["profile_photo"]
+    try:
+        db().execute("UPDATE users SET profile_photo=? WHERE id=?", (photo, g.user["id"]))
+        db().commit()
+    except Exception:
+        db().rollback()
+        try:
+            os.remove(os.path.join(PROFILE_PHOTO_DIR, photo))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            app.logger.exception("Could not remove unreferenced profile photo %s", photo)
+        raise
+    if old_photo:
+        try:
+            os.remove(os.path.join(PROFILE_PHOTO_DIR, os.path.basename(old_photo)))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            app.logger.exception("Could not remove replaced profile photo for user %s", g.user["id"])
+    audit("PROFILE PHOTO UPDATED")
+    flash("Profile photo updated.", "ok")
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/users/<int:uid>/photo")
+@login_required
+def user_profile_photo(uid):
+    user = q1("SELECT profile_photo FROM users WHERE id=?", (uid,))
+    if not user or not user["profile_photo"]:
+        abort(404)
+    if uid != g.user["id"] and g.user["role"] != "admin" and g.user["role"] not in MANAGEMENT_ROLES:
+        audit("ACCESS DENIED", f"profile photo for user {uid}")
+        abort(404)
+    return send_photo(PROFILE_PHOTO_DIR, user["profile_photo"])
+
 # ---------------------------------------------------------------- dashboards
 def attendance_summary(uid):
     st = q1("SELECT * FROM students WHERE user_id=?", (uid,))
@@ -871,13 +964,13 @@ def dashboard():
         subj, overall = attendance_summary(g.user["id"])
         mk = q("""SELECT s.name, m.exam, m.score, m.max_score FROM marks m JOIN subjects s ON s.id=m.subject_id
                   WHERE m.student_id=? ORDER BY m.updated_at DESC LIMIT 5""", (g.user["id"],))
-        notices = q("SELECT * FROM notices ORDER BY id DESC LIMIT 4")
+        notices = current_notices(4)
         return render_template("dash_student.html", st=st, subj=subj, overall=overall, mk=mk, notices=notices)
     if role == "faculty":
         f = q1("SELECT * FROM faculty WHERE user_id=?", (g.user["id"],))
         att = q("SELECT * FROM faculty_attendance WHERE faculty_id=? AND day=? ORDER BY id DESC", (g.user["id"], today_ist().isoformat()))
         return render_template("dash_faculty.html", f=f, att_today=att,
-                               notices=q("SELECT * FROM notices ORDER BY id DESC LIMIT 4"),
+                               notices=current_notices(4),
                                mine=q("SELECT * FROM complaints WHERE user_id=? ORDER BY id DESC LIMIT 3", (g.user["id"],)))
     if role != "admin":
         abort(403)
@@ -890,8 +983,6 @@ def dashboard():
         admissions=q1("SELECT COUNT(*) c FROM admission_requests WHERE status NOT IN('Approved','Rejected')")["c"],
         library_loans=q1("SELECT COUNT(*) c FROM book_loans WHERE returned_at IS NULL")["c"],
         hostel_out=q1("SELECT COUNT(*) c FROM hostel_outings WHERE approval_status='Out'")["c"],
-        tasks_open=q1("SELECT COUNT(*) c FROM tasks WHERE status IN('Assigned','Accepted','In Progress')")["c"],
-        tasks_rejected=q1("SELECT COUNT(*) c FROM tasks WHERE status='Rejected'")["c"],
         registrations=q1("SELECT COUNT(*) c FROM admission_requests WHERE reg_code IS NOT NULL")["c"],
         bills_pending=q1("SELECT COUNT(*) c FROM payment_docs WHERE verification='Pending'")["c"])
     account_counts = {r["role"]: r["c"] for r in
@@ -1136,44 +1227,155 @@ def marks_enter():
 @login_required
 def notices():
     cat = request.args.get("category", "")
+    day = today_ist().isoformat()
+    where = ["n.published=1", "n.archived=0", "n.notice_date<>''",
+             "substr(n.notice_date,1,10)<=?", "(n.expires_on='' OR n.expires_on>=?)"]
+    args = [day, day]
+    if cat in NOTICE_CATEGORIES:
+        where.append("n.category=?")
+        args.append(cat)
     rows = q("""SELECT n.*, u.full_name author FROM notices n LEFT JOIN users u ON u.id=n.posted_by
-                """ + ("WHERE n.category=? " if cat in NOTICE_CATEGORIES else "") + "ORDER BY n.id DESC",
-             (cat,) if cat in NOTICE_CATEGORIES else ())
-    return render_template("notices.html", rows=rows, cats=NOTICE_CATEGORIES, cat=cat)
+                WHERE """ + " AND ".join(where) + " ORDER BY n.notice_date DESC,n.id DESC", args)
+    return render_template("notices.html", rows=_notices_with_files(rows), cats=NOTICE_CATEGORIES, cat=cat)
 
-@app.route("/notices/new", methods=["GET", "POST"])
-@app.route("/notices/<int:nid>/edit", methods=["GET", "POST"])
-@role_required("faculty", "admin")
-@needs_perm("notices")
-def notice_form(nid=None):
+
+def _notices_with_files(rows):
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["files"] = q("SELECT * FROM notice_files WHERE notice_id=? ORDER BY id", (row["id"],))
+        result.append(item)
+    return result
+
+
+def _valid_iso_date(value):
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+@app.route("/management/notices")
+@role_required(*MANAGEMENT_ROLES)
+def management_notices():
+    status = request.args.get("status", "active")
+    if status not in ("active", "draft", "archived", "all"):
+        status = "active"
+    where = []
+    if status == "active":
+        where.extend(("n.archived=0", "n.published=1"))
+    elif status == "draft":
+        where.extend(("n.archived=0", "n.published=0"))
+    elif status == "archived":
+        where.append("n.archived=1")
+    rows = q("""SELECT n.*, u.full_name author FROM notices n LEFT JOIN users u ON u.id=n.posted_by"""
+             + (" WHERE " + " AND ".join(where) if where else "")
+             + " ORDER BY n.notice_date DESC,n.id DESC LIMIT 300")
+    return render_template("management_notices.html", rows=_notices_with_files(rows), selected=status)
+
+
+@app.route("/management/notices/new", methods=["GET", "POST"], endpoint="management_notice_new")
+@app.route("/notices/new", methods=["GET", "POST"], endpoint="notice_form")
+@app.route("/management/notices/<int:nid>/edit", methods=["GET", "POST"], endpoint="management_notice_edit")
+@app.route("/notices/<int:nid>/edit", methods=["GET", "POST"], endpoint="notice_edit")
+@role_required(*MANAGEMENT_ROLES)
+def management_notice_form(nid=None):
     n = q1("SELECT * FROM notices WHERE id=?", (nid,)) if nid else None
     if nid and not n:
         abort(404)
     if request.method == "POST":
         title, body, cat = clean("title", 150), clean("body", 4000), clean("category", 30)
+        notice_date = request.form.get("notice_date", "").strip()
+        expires_on = request.form.get("expires_on", "").strip()
+        published = 1 if request.form.get("published") == "1" else 0
+        prepared, upload_error = read_documents(request.files.getlist("files"), 10, "notice attachment")
+        err = upload_error
         if not title or not body or cat not in NOTICE_CATEGORIES:
-            flash("Title, category and message are required.", "err")
-        elif n:
-            run("UPDATE notices SET title=?, body=?, category=? WHERE id=?", (title, body, cat, nid))
-            audit("NOTICE UPDATED", f"#{nid} {title}")
-            flash("Notice updated.", "ok"); return redirect(url_for("notices"))
+            err = "Title, category and message are required."
+        elif not _valid_iso_date(notice_date) or (expires_on and not _valid_iso_date(expires_on)):
+            err = "Enter a valid notice date and optional expiry date."
+        elif expires_on and expires_on < notice_date:
+            err = "The expiry date cannot be earlier than the notice date."
+        if err:
+            flash(err, "err")
         else:
-            c = run("INSERT INTO notices(title,body,category,posted_by) VALUES(?,?,?,?)", (title, body, cat, g.user["id"]))
-            audit("NOTICE PUBLISHED", f"#{c.lastrowid} {title}")
-            flash("Notice published.", "ok"); return redirect(url_for("notices"))
-    return render_template("notice_form.html", n=n, cats=NOTICE_CATEGORIES)
+            written = []
+            try:
+                if prepared:
+                    write_documents(prepared, NOTICE_UPLOAD_DIR)
+                    written = [item[0] for item in prepared]
+                if n:
+                    db().execute("""UPDATE notices SET title=?,body=?,category=?,notice_date=?,expires_on=?,published=?,archived=0
+                                    WHERE id=?""",
+                                 (title, body, cat, notice_date, expires_on, published, nid))
+                    notice_id = nid
+                else:
+                    cur = db().execute("""INSERT INTO notices(title,body,category,posted_by,notice_date,expires_on,published)
+                                          VALUES(?,?,?,?,?,?,?)""",
+                                       (title, body, cat, g.user["id"], notice_date, expires_on, published))
+                    notice_id = cur.lastrowid
+                for stored, original, _, kind in prepared:
+                    db().execute("""INSERT INTO notice_files(notice_id,stored_name,original_name,kind,uploaded_by)
+                                    VALUES(?,?,?,?,?)""",
+                                 (notice_id, stored, original, kind, g.user["id"]))
+                db().commit()
+            except Exception:
+                db().rollback()
+                for stored in written:
+                    try:
+                        os.remove(os.path.join(NOTICE_UPLOAD_DIR, stored))
+                    except FileNotFoundError:
+                        pass
+                    except OSError:
+                        app.logger.exception("Could not remove unreferenced notice upload %s", stored)
+                raise
+            audit("NOTICE UPDATED" if n else "NOTICE CREATED", f"#{notice_id} {title}")
+            flash("Notice saved." if n else "Notice created.", "ok")
+            return redirect(url_for("management_notices"))
+    return render_template("notice_form.html", n=n, cats=NOTICE_CATEGORIES, today=today_ist().isoformat(), files=q(
+        "SELECT * FROM notice_files WHERE notice_id=? ORDER BY id", (nid,)) if nid else [])
 
-@app.route("/notices/<int:nid>/delete", methods=["POST"])
-@role_required("faculty", "admin")
-@needs_perm("notices")
-def notice_delete(nid):
-    n = q1("SELECT title FROM notices WHERE id=?", (nid,))
+
+@app.route("/management/notices/<int:nid>/publish", methods=["POST"])
+@role_required(*MANAGEMENT_ROLES)
+def management_notice_publish(nid):
+    notice = q1("SELECT title FROM notices WHERE id=?", (nid,))
+    if not notice:
+        abort(404)
+    run("UPDATE notices SET published=1,archived=0 WHERE id=?", (nid,))
+    audit("NOTICE PUBLISHED", f"#{nid} {notice['title']}")
+    flash("Notice published.", "ok")
+    return redirect(url_for("management_notices"))
+
+
+@app.route("/management/notices/<int:nid>/archive", methods=["POST"])
+@role_required(*MANAGEMENT_ROLES)
+def notice_archive(nid):
+    n = q1("SELECT title,archived FROM notices WHERE id=?", (nid,))
     if not n:
         abort(404)
-    run("DELETE FROM notices WHERE id=?", (nid,))
-    audit("NOTICE DELETED", f"#{nid} {n['title']}")
-    flash("Notice deleted.", "ok")
-    return redirect(url_for("notices"))
+    restore = request.form.get("action") == "restore"
+    run("UPDATE notices SET archived=? WHERE id=?", (0 if restore else 1, nid))
+    audit("NOTICE RESTORED" if restore else "NOTICE ARCHIVED", f"#{nid} {n['title']}")
+    flash("Notice restored." if restore else "Notice archived.", "ok")
+    return redirect(url_for("management_notices", status="archived" if restore else "active"))
+
+
+@app.route("/notices/<int:nid>/files/<int:fid>")
+@login_required
+def notice_file(nid, fid):
+    notice = q1("SELECT * FROM notices WHERE id=?", (nid,))
+    stored = q1("SELECT * FROM notice_files WHERE id=? AND notice_id=?", (fid, nid))
+    if not notice or not stored:
+        abort(404)
+    day = today_ist().isoformat()
+    visible = (notice["published"] and not notice["archived"] and notice["notice_date"]
+               and notice["notice_date"][:10] <= day
+               and (not notice["expires_on"] or notice["expires_on"] >= day))
+    if not visible and g.user["role"] not in MANAGEMENT_ROLES:
+        abort(404)
+    return send_document(NOTICE_UPLOAD_DIR, stored["stored_name"], stored["original_name"])
 
 # ---------------------------------------------------------------- complaints
 # ---------------------------------------------------------------- admin
@@ -1311,18 +1513,39 @@ def admin_user_new():
                 if not batch_id:
                     batch = q1("SELECT id FROM academic_batches WHERE start_year=? AND active=1", (today_ist().year,))
                     batch_id = batch["id"] if batch else None
-            uid = run("INSERT INTO users(username,password_hash,role,full_name,email) VALUES(?,?,?,?,?)",
-                      (un, generate_password_hash(pw), role, name, clean("email", 100))).lastrowid
-            if role == "student":
-                run("INSERT INTO students(user_id,roll_no,programme,year,section,dob,phone,guardian,address,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (uid, roll, student_programme, request.form.get("year", 1, type=int),
-                     clean("section", 5) or "A", clean("dob", 10), clean("phone", 15), clean("guardian", 100), clean("address", 200), batch_id))
-            elif role == "faculty":
-                run("INSERT INTO faculty(user_id,department,designation,phone) VALUES(?,?,?,?)",
-                    (uid, clean("department", 60), clean("designation", 60), clean("phone", 15)))
-            elif role == "employee":
-                run("INSERT INTO employees(user_id,department,designation,phone) VALUES(?,?,?,?)",
-                    (uid, clean("department", 60), clean("designation", 60), clean("phone", 15)))
+            profile_photo, photo_error = save_photo(
+                request.files.get("profile_photo"), PROFILE_PHOTO_DIR, required=False)
+            if photo_error:
+                flash(photo_error, "err")
+                return render_template("admin_user_form.html", u=None, d=request.form, batches=admin_batch_options(),
+                                       default_batch_id=current_batch_id())
+            try:
+                cursor = db().execute(
+                    "INSERT INTO users(username,password_hash,role,full_name,email,profile_photo) VALUES(?,?,?,?,?,?)",
+                    (un, generate_password_hash(pw), role, name, clean("email", 100), profile_photo or ""))
+                uid = cursor.lastrowid
+                if role == "student":
+                    db().execute("INSERT INTO students(user_id,roll_no,programme,year,section,dob,phone,guardian,address,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                 (uid, roll, student_programme, request.form.get("year", 1, type=int),
+                                  clean("section", 5) or "A", clean("dob", 10), clean("phone", 15),
+                                  clean("guardian", 100), clean("address", 200), batch_id))
+                elif role == "faculty":
+                    db().execute("INSERT INTO faculty(user_id,department,designation,phone) VALUES(?,?,?,?)",
+                                 (uid, clean("department", 60), clean("designation", 60), clean("phone", 15)))
+                elif role == "employee":
+                    db().execute("INSERT INTO employees(user_id,department,designation,phone) VALUES(?,?,?,?)",
+                                 (uid, clean("department", 60), clean("designation", 60), clean("phone", 15)))
+                db().commit()
+            except Exception:
+                db().rollback()
+                if profile_photo:
+                    try:
+                        os.remove(os.path.join(PROFILE_PHOTO_DIR, profile_photo))
+                    except FileNotFoundError:
+                        pass
+                    except OSError:
+                        app.logger.exception("Could not remove unreferenced profile photo %s", profile_photo)
+                raise
             audit("USER CREATED", f"{role} {un}")
             flash(f"{role.title()} account '{un}' created.", "ok")
             return redirect(url_for("admin_users"))
@@ -1377,24 +1600,53 @@ def admin_user_edit(uid):
                         and normalized_programme != current_programme)):
                 flash("A unique roll number, valid programme and valid academic batch are required for students.", "err")
                 return render_template("admin_user_form.html", u=u, d=d, batches=batches)
+        uploaded_photo, photo_error = save_photo(
+            request.files.get("profile_photo"), PROFILE_PHOTO_DIR, required=False)
+        if photo_error:
+            flash(photo_error, "err")
+            return render_template("admin_user_form.html", u=u, d=d, batches=batches)
+        new_profile_photo = uploaded_photo or u["profile_photo"]
+        try:
+            if new_un != u["username"]:
+                db().execute("UPDATE users SET username=? WHERE id=?", (new_un, uid))
+            db().execute("UPDATE users SET full_name=?, email=?, active=?, profile_photo=? WHERE id=?",
+                         (name, clean("email", 100), active, new_profile_photo, uid))
+            if u["role"] == "student":
+                roll = clean("roll_no", 30)
+                db().execute("""UPDATE students SET roll_no=?, programme=?, year=?, section=?, dob=?, phone=?, guardian=?, address=?, batch_id=? WHERE user_id=?""",
+                             (roll, clean("programme", 60), request.form.get("year", 1, type=int), clean("section", 5),
+                              clean("dob", 10), clean("phone", 15), clean("guardian", 100), clean("address", 200),
+                              student_batch_id, uid))
+            elif u["role"] == "faculty":
+                db().execute("UPDATE faculty SET department=?, designation=?, phone=? WHERE user_id=?",
+                             (clean("department", 60), clean("designation", 60), clean("phone", 15), uid))
+            elif u["role"] == "employee":
+                db().execute("UPDATE employees SET department=?, designation=?, phone=? WHERE user_id=?",
+                             (clean("department", 60), clean("designation", 60), clean("phone", 15), uid))
+            if pw:
+                db().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), uid))
+            db().commit()
+        except Exception:
+            db().rollback()
+            if uploaded_photo:
+                try:
+                    os.remove(os.path.join(PROFILE_PHOTO_DIR, uploaded_photo))
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    app.logger.exception("Could not remove unreferenced profile photo %s", uploaded_photo)
+            raise
         if new_un != u["username"]:
-            run("UPDATE users SET username=? WHERE id=?", (new_un, uid))
             audit("USERNAME CHANGED", f"{u['username']} -> {new_un}")
-        run("UPDATE users SET full_name=?, email=?, active=? WHERE id=?", (name, clean("email", 100), active, uid))
-        if u["role"] == "student":
-            roll = clean("roll_no", 30)
-            run("""UPDATE students SET roll_no=?, programme=?, year=?, section=?, dob=?, phone=?, guardian=?, address=?, batch_id=? WHERE user_id=?""",
-                (roll, clean("programme", 60), request.form.get("year", 1, type=int), clean("section", 5),
-                 clean("dob", 10), clean("phone", 15), clean("guardian", 100), clean("address", 200), student_batch_id, uid))
-        elif u["role"] == "faculty":
-            run("UPDATE faculty SET department=?, designation=?, phone=? WHERE user_id=?",
-                (clean("department", 60), clean("designation", 60), clean("phone", 15), uid))
-        elif u["role"] == "employee":
-            run("UPDATE employees SET department=?, designation=?, phone=? WHERE user_id=?",
-                (clean("department", 60), clean("designation", 60), clean("phone", 15), uid))
         if pw:
-            run("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), uid))
             audit("PASSWORD RESET", f"{u['username']}")
+        if uploaded_photo and u["profile_photo"]:
+            try:
+                os.remove(os.path.join(PROFILE_PHOTO_DIR, os.path.basename(u["profile_photo"])))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                app.logger.exception("Could not remove replaced profile photo for user %s", uid)
         audit("USER UPDATED", f"{u['role']} {u['username']}" + ("" if active else " (deactivated)"))
         flash("Account updated.", "ok")
         return redirect(url_for("admin_users"))
@@ -1411,6 +1663,13 @@ def admin_user_delete(uid):
     else:
         run("DELETE FROM users WHERE id=?", (uid,))
         audit("USER DELETED", f"{u['role']} {u['username']}")
+        if u["profile_photo"]:
+            try:
+                os.remove(os.path.join(PROFILE_PHOTO_DIR, os.path.basename(u["profile_photo"])))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                app.logger.exception("Could not remove profile photo for deleted user %s", uid)
         flash("Account and its records deleted.", "ok")
     return redirect(url_for("admin_users"))
 
@@ -1422,9 +1681,9 @@ def admin_permissions():
         f = q1("SELECT u.username FROM faculty f JOIN users u ON u.id=f.user_id WHERE f.user_id=?", (fid,))
         if not f:
             abort(400)
-        m, a, n = (1 if request.form.get(k) else 0 for k in ("can_marks", "can_attendance", "can_notices"))
-        run("UPDATE faculty SET can_marks=?, can_attendance=?, can_notices=? WHERE user_id=?", (m, a, n, fid))
-        audit("PERMISSIONS CHANGED", f"{f['username']}: marks={m} attendance={a} notices={n}")
+        m, a = (1 if request.form.get(k) else 0 for k in ("can_marks", "can_attendance"))
+        run("UPDATE faculty SET can_marks=?, can_attendance=? WHERE user_id=?", (m, a, fid))
+        audit("PERMISSIONS CHANGED", f"{f['username']}: marks={m} attendance={a}")
         flash(f"Permissions updated for {f['username']}.", "ok")
         return redirect(url_for("admin_permissions"))
     rows = q("SELECT u.id, u.full_name, u.username, u.active, f.* FROM faculty f JOIN users u ON u.id=f.user_id ORDER BY u.full_name")
@@ -1623,6 +1882,7 @@ H = types.SimpleNamespace(
     today_ist=today_ist, IST=IST, attendance_summary=attendance_summary, grade=grade, SECRET=app.config["SECRET_KEY"],
     programme_names=programme_names, programme_years=programme_years, class_overview=class_overview,
     class_sections=class_sections, YEAR_NAMES=YEAR_NAMES,
+    current_notices=current_notices,
     INTEGRITY_ERRORS=INTEGRITY_ERRORS, is_unique_violation=is_unique_violation)
 for _m in (complaints_mod, employee_mod, visitors_mod, facatt_mod, library_mod, hostel_mod, tasks_mod, billing_mod, academic_mod):
     _m.register(app, H)

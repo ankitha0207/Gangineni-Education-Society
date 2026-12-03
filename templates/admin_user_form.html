@@ -1,13 +1,15 @@
 {% extends 'base.html' %}{% block content %}
 {% set role = u.role if u else (d.role or 'student') %}
 <div class="page-head"><h1>{{ 'Edit ' ~ u.username if u else 'Add account' }}</h1></div>
-<form method="post" class="card" style="max-width:820px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:820px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 {% if not u %}<label>Role</label><select name="role" id="role">{% for r in ['student','faculty','employee','receptionist','library','warden_girls','warden_boys','hr','ceo','chairman','admin'] %}<option value="{{ r }}" {{ 'selected' if r==role }}>{{ ROLE_LABEL[r] }}</option>{% endfor %}</select>
 <label>Username</label><input name="username" required maxlength="40" value="{{ d.username }}">
 {% else %}<label>Username (used to sign in)</label><input name="username" required maxlength="40" value="{{ u.username }}">{% endif %}
 <div class="row"><div><label>Full name</label><input name="full_name" required maxlength="100" value="{{ u.full_name if u else d.full_name }}"></div>
 <div><label>Email</label><input name="email" type="email" maxlength="100" value="{{ u.email if u else d.email }}"></div></div>
 <label>{{ 'New password (leave blank to keep)' if u else 'Initial password (min. 8 characters)' }}</label><input type="password" name="password" minlength="8" autocomplete="new-password" {{ '' if u else 'required' }}>
+<div class="row" style="align-items:center;margin-top:1rem"><div><label>Profile photo (optional JPG, JPEG or PNG; max 8 MB)</label><input type="file" name="profile_photo" accept=".jpg,.jpeg,.png,image/jpeg,image/png"></div>
+<div><img class="profile-avatar large" src="{{ url_for('user_profile_photo', uid=u.id) if u and u.profile_photo else url_for('static', filename='img/default-profile.svg') }}" alt="Current profile photo"></div></div>
 {% if not u or role=='student' %}<h3 style="margin-top:1.4rem">Student details <span class="muted small">(used when role is Student)</span></h3><div class="row">
 <div><label>Roll no.</label><input name="roll_no" maxlength="30" value="{{ d.roll_no }}"></div>
 <div><label>Programme</label><input name="programme" list="pl" maxlength="60" value="{{ d.programme }}" placeholder="Choose an available programme"><datalist id="pl">{% for p in programme_names() %}<option>{{ p }}</option>{% endfor %}</datalist></div>

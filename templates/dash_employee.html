@@ -14,5 +14,5 @@
 {% for r in my_regs %}<tr><td><span class="regcode">{{ r.reg_code }}</span></td><td>{{ r.student_name }}</td><td>{{ r.course }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No registrations yet.</td></tr>{% endfor %}</table></div>
 <h2>Recent admissions</h2><div class="tablewrap"><table><tr><th>Student</th><th>Programme</th><th>Admission no.</th></tr>
 {% for r in recent %}<tr><td><a href="{{ url_for('employee_student', uid=r.id) }}">{{ r.full_name }}</a></td><td>{{ r.programme }}</td><td>{{ r.admission_no }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No admission records yet.</td></tr>{% endfor %}</table></div></div>
-<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% endfor %}</div></div>
+<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.notice_date|dmy }}</span></div>{% endfor %}</div></div>
 {% else %}<div class="card"><p>You do not have permission to view student admission details yet. Please ask the Admin to grant access.</p></div>{% endif %}{% endblock %}

@@ -19,16 +19,17 @@
       {% set r = me.role %}
       {{ nl('dashboard', 'Dashboard') }}
       {% if r=='student' %}{{ nl('attendance','Attendance','attendance') }}{{ nl('academics','Academics','academics') }}
-      {% elif r=='faculty' %}{{ nl('faculty_attendance', 'My Class Attendance') }}{{ nl('faculty_student_attendance','Student Attendance','faculty_student_attendance') }}{{ nl('academics','Academics','academics') }}
+      {% elif r=='faculty' %}{{ nl('faculty_attendance', 'My Class Attendance') }}{{ nl('faculty_tasks','My Tasks','faculty_task') }}{{ nl('faculty_student_attendance','Student Attendance','faculty_student_attendance') }}{{ nl('academics','Academics','academics') }}
       {% elif r=='employee' %}{{ nl('employee_tasks','My Tasks','employee_task') }}{{ nl('employee_admissions','My Admissions','employee_admission') }}{{ nl('employee_students','Student Records','employee_student') }}
       {% elif r=='receptionist' %}{{ nl('visitor_new','New Visitor') }}{{ nl('visitor_records','Visitor Records') }}
       {% elif r=='library' %}{{ nl('library_dashboard','Library') }}
       {% elif r in ('warden_girls','warden_boys') %}{{ nl('hostel_dashboard','Hostel') }}
-      {% elif r=='admin' %}{{ nl('attendance','Attendance','attendance') }}{{ nl('academics','Academics','academics') }}{{ nl('admin_tasks','Tasks','admin_task') }}{{ nl('admin_admission_requests','Admissions') }}{{ nl('admin_student_attendance','Class / Student Attendance') }}{{ nl('admin_academic_years','Academic batches') }}{{ nl('admin_search','Global search') }}{% endif %}
+      {% elif r in ('hr','ceo','chairman') %}{{ nl('management_tasks','Work assignments','management_task') }}{{ nl('management_notices','Notice management','management_notice') }}
+      {% elif r=='admin' %}{{ nl('attendance','Attendance','attendance') }}{{ nl('academics','Academics','academics') }}{{ nl('admin_admission_requests','Admissions') }}{{ nl('admin_student_attendance','Class / Student Attendance') }}{{ nl('admin_academic_years','Academic batches') }}{{ nl('admin_search','Global search') }}{% endif %}
       {{ nl('notices','Notice Board') }}
       {{ nl('complaints','Complaints') }}
       {% if r=='admin' %}{{ nl('admin_home','Admin','admin') }}{{ nl('admin_library','Library') }}{{ nl('admin_hostels','Hostels') }}{% endif %}
-      <span class="who">{{ me.full_name }} ({{ ROLE_LABEL[r] }})</span>
+      <span class="who"><img class="profile-avatar" src="{{ url_for('user_profile_photo', uid=me.id) if me.profile_photo else url_for('static', filename='img/default-profile.svg') }}" alt=""> {{ me.full_name }} ({{ ROLE_LABEL[r] }}){% if r in ('hr','ceo','chairman') %} <a href="{{ url_for('dashboard') }}#profile-photo">Photo</a>{% endif %}</span>
       <a href="{{ url_for('change_password') }}">Password</a>
       <form class="plain" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link">Sign out</button></form>
     {% else %}

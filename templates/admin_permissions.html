@@ -1,13 +1,12 @@
 {% extends 'base.html' %}{% block content %}
 <div class="page-head"><h1>Editing &amp; access permissions</h1></div>
-<h2>Faculty</h2><p class="muted">Faculty can always view records. Editing is allowed only where the Admin has granted it.</p>
-<div class="tablewrap"><table><tr><th>Faculty</th><th>Enter / edit marks</th><th>Mark / edit attendance</th><th>Publish notices</th><th></th></tr>
+<h2>Faculty</h2><p class="muted">Faculty can always view records. Editing is allowed only where the Admin has granted it. Notice publishing is managed through the Management login.</p>
+<div class="tablewrap"><table><tr><th>Faculty</th><th>Enter / edit marks</th><th>Mark / edit attendance</th><th></th></tr>
 {% for f in rows %}<tr><form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="faculty_id" value="{{ f.id }}">
 <td>{{ f.full_name }}<br><span class="muted small">{{ f.username }} &middot; {{ f.department }}{{ '' if f.active else ' (disabled)' }}</span></td>
 <td><label style="margin:0"><input type="checkbox" name="can_marks" {{ 'checked' if f.can_marks }}> Allowed</label></td>
 <td><label style="margin:0"><input type="checkbox" name="can_attendance" {{ 'checked' if f.can_attendance }}> Allowed</label></td>
-<td><label style="margin:0"><input type="checkbox" name="can_notices" {{ 'checked' if f.can_notices }}> Allowed</label></td>
-<td><button class="btn sm">Save</button></td></form></tr>{% else %}<tr><td colspan="5" class="muted">No faculty accounts.</td></tr>{% endfor %}</table></div>
+<td><button class="btn sm">Save</button></td></form></tr>{% else %}<tr><td colspan="4" class="muted">No faculty accounts.</td></tr>{% endfor %}</table></div>
 <h2 style="margin-top:1.6rem">Employees</h2><p class="muted">Employees are read-only. Choose which student information each employee may view.</p>
 <div class="tablewrap"><table><tr><th>Employee</th><th>Admission details</th><th>Academic details</th><th>Contact details</th><th></th></tr>
 {% for f in emps %}<tr><form method="post" action="{{ url_for('admin_employee_permissions') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="employee_id" value="{{ f.id }}">

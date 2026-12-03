@@ -1,15 +1,16 @@
 {% extends 'base.html' %}{% from '_task.html' import status_pill, prio_pill, files_list, progress_bar, history %}{% block content %}
-<div class="page-head"><div><h1>{{ t.title }}</h1><span class="muted small">Task #{{ t.id }} &middot; for {{ t.employee_name }} ({{ t.employee_username }})</span></div><a class="btn ghost" href="{{ url_for('admin_tasks') }}">All tasks</a></div>
+{% set list_ep = 'management_tasks' if manager_view else 'admin_tasks' %}
+<div class="page-head"><div><h1>{{ t.title }}</h1><span class="muted small">Task #{{ t.id }} &middot; for {{ t.assignee_name }} ({{ ROLE_LABEL[t.assignee_role] }})</span></div><div>{% if manager_view %}<a class="btn" href="{{ url_for('management_task_edit', tid=t.id) }}">Edit assignment</a> {% endif %}<a class="btn ghost" href="{{ url_for(list_ep) }}">All tasks</a></div></div>
 <article class="card"><p>{{ status_pill(t) }} {{ prio_pill(t.priority) }} <span class="muted small">Assigned {{ t.assigned_date|dmy }} &middot; Deadline {{ t.deadline|dmy }}</span></p>
 {{ progress_bar(t) }}<p class="small muted">{{ t.progress }}% complete</p>
 <h3>Description</h3><p style="white-space:pre-line">{{ t.description }}</p>
 {% if t.instructions %}<h3>Instructions</h3><p style="white-space:pre-line">{{ t.instructions }}</p>{% endif %}
-{% if t.status=='Rejected' %}<div class="actionbox"><b>Rejected by the employee.</b> Reason: {{ t.rejection_reason or 'none given' }}</div>{% endif %}
+{% if t.status=='Rejected' %}<div class="actionbox"><b>Rejected by the assignee.</b> Reason: {{ t.rejection_reason or 'none given' }}</div>{% endif %}
 <h3>Photographs &amp; documents</h3>{{ files_list(t) }}
-<form method="post" action="{{ url_for('admin_task_add_files', tid=t.id) }}" enctype="multipart/form-data" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<form method="post" action="{{ url_for('management_task_add_files' if manager_view else 'admin_task_add_files', tid=t.id) }}" enctype="multipart/form-data" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 <div><label>Add more files</label><input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png"></div><button class="btn sm">Upload</button></form>
-{% if t.status in ('Rejected','Assigned') %}<form method="post" action="{{ url_for('admin_task_reassign', tid=t.id) }}" class="inline actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-<div><label>Reassign to</label><select name="assigned_to">{% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if e.id==t.assigned_to }}>{{ e.full_name }}</option>{% endfor %}</select></div>
+{% if t.status in ('Rejected','Assigned') %}<form method="post" action="{{ url_for('management_task_reassign' if manager_view else 'admin_task_reassign', tid=t.id) }}" class="inline actionbox"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div><label>Reassign to Employee or Faculty</label><select name="assigned_to">{% for role in ['employee','faculty'] %}<optgroup label="{{ 'Employees' if role=='employee' else 'Faculty members' }}">{% for e in (employees if role=='employee' else faculty) %}<option value="{{ e.id }}" {{ 'selected' if e.id==t.assigned_to }}>{{ e.full_name }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
 <div><label>New deadline</label><input type="date" name="deadline" value="{{ t.deadline }}"></div><div><label>Note</label><input name="note" maxlength="300"></div><button class="btn sm">Reassign</button></form>{% endif %}
 {{ history(t) }}</article>
-<span id="task-poll" data-url="{{ url_for('admin_tasks_status') }}" hidden></span>{% endblock %}
+<span id="task-poll" data-url="{{ url_for('management_task_status' if manager_view else 'admin_tasks_status') }}" hidden></span>{% endblock %}

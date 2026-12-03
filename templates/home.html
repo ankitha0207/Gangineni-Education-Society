@@ -30,7 +30,7 @@
   </div></div></section>
 <section class="block about" id="about"><div class="wrap two">
   <div><h2>Latest from the notice board</h2>
-    {% for n in notices %}<p><span class="pill info">{{ n.category }}</span> <b>{{ n.title }}</b><br><span class="muted small">{{ n.created_at|dt }}</span></p>{% else %}<p class="muted">No notices yet.</p>{% endfor %}
+    {% for n in notices %}<p><span class="pill info">{{ n.category }}</span> <b>{{ n.title }}</b><br><span class="muted small">{{ n.notice_date|dmy }}</span></p>{% else %}<p class="muted">No notices yet.</p>{% endfor %}
     <p class="small muted">Sign in to read full notices.</p></div>
   <div><h2>About GES</h2><p>Gangineni Education Society is an educational institution based in Sujathanagar, Visakhapatnam. This portal keeps academic and administrative information organised and accessible only to the people entitled to see it.</p>
   <p class="small muted">Every sign-in and every change to records is logged for accountability.</p></div>

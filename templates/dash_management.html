@@ -1,5 +1,12 @@
 {% extends 'base.html' %}{% block content %}
 <div class="page-head"><h1>{{ LEVEL_NAME[me_level] }} &mdash; dashboard</h1><span class="muted">{{ me.full_name }}</span></div>
+<div class="qa">
+ <a href="{{ url_for('management_tasks') }}"><b>Work assignments</b><span>Assign work to Employees and Faculty and monitor progress ({{ tasks['Assigned'] }} pending, {{ tasks['Rejected'] }} rejected)</span></a>
+ <a href="{{ url_for('management_notices') }}"><b>Notice Board Management</b><span>Create, publish, edit and archive notices</span></a>
+</div>
+<form id="profile-photo" method="post" action="{{ url_for('profile_photo_update') }}" enctype="multipart/form-data" class="card inline">
+ <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div><label>Update your profile photo (JPG, JPEG or PNG; max 8 MB)</label><input type="file" name="profile_photo" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required></div><button class="btn sm">Upload photo</button>
+</form>
 <p class="muted">Complaints are reviewed in this order. You may respond, resolve, or escalate to the next authority.</p>
 {% from '_complaint.html' import chain %}{{ chain(me_level) }}
 <div class="cards">
@@ -10,4 +17,4 @@
 <div class="cols"><div><h2>Your inbox</h2>
 {% for c in inbox %}<div class="notice"><b>#{{ c.id }} {{ c.category }}</b> <span class="pill warn">{{ c.status }}</span><p>{{ c.full_name }} ({{ ROLE_LABEL[c.urole] }}): {{ c.description[:120] }}</p></div>{% else %}<p class="muted">No complaints are waiting for you.</p>{% endfor %}
 <a class="btn" href="{{ url_for('complaints') }}">Open complaint inbox</a></div>
-<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.created_at|dt }}</span></div>{% endfor %}</div></div>{% endblock %}
+<div><h2>Latest notices</h2>{% for n in notices %}<div class="notice c-{{ n.category }}"><span class="pill info">{{ n.category }}</span><h3>{{ n.title }}</h3><span class="muted small">{{ n.notice_date|dmy }}</span></div>{% endfor %}</div></div>{% endblock %}

@@ -53,6 +53,15 @@ Everything that existed before (student / faculty / admin logins, attendance, ma
 Admin > Programmes supports adding programmes, editing names and durations, activating/deactivating, and a confirmed Delete action. The list opens on active programmes; inactive and archived programmes remain available under their own filter for reactivation. Name edits update matching student, subject, attendance and admission labels without deleting their linked history. Delete archives programmes rather than removing their database rows, preserving historical records and preventing the programme from being selected for new admissions. Only active programmes appear in new programme selections and the active programme count.
 B.Tech CSE is excluded from new programme selections and cannot be reactivated; its existing student, subject, attendance and academic records are retained.
 
+## Management work assignments, notice board and profile photos
+Work assignments are managed from the Management login. Management can assign work to active Employees or Faculty, add reference images or PDFs, edit assignments and monitor status; Employees and Faculty can accept, reject, update progress and complete their own assignments. Existing task rows and attachments are retained. The Admin dashboard and navigation no longer offer the task board.
+
+Management > Notice Board Management supports dated notices, optional expiry dates, drafts, publishing, editing, attachments and confirmed archiving/restoration. Only Management roles can change notices. Published, in-date notices appear on the existing Student, Faculty and Employee dashboards and Notice Board page. Archiving preserves the notice and its attachments.
+
+Admin can optionally upload or replace JPG/JPEG/PNG profile photos while creating or editing accounts. Management users can update their own profile photo. Accounts without a photo use the default avatar. Profile photos are stored separately and are not included in the 30-day cleanup.
+
+The database update is additive: it adds the user profile-photo column, notice date/expiry/publication/archive fields, and a notice-attachment table. Existing users and notices are preserved; legacy notices are backfilled with their creation date and remain published. Work assignments use the existing task tables.
+
 ## Admin accounts, search and photo retention
 Admin > Accounts lists active accounts by default; use the status tabs to find inactive accounts and edit/reactivate them. Dashboard totals for students, employees, faculty and library staff count active accounts only. Admin > Global search searches accounts, programmes, complaints, work assignments, admissions and faculty attendance.
 Complaint submissions accept an optional JPG/PNG picture. Faculty attendance, complaint and employee-task images (not PDFs or other records) are removed after 30 days. Cleanup runs on application startup and every six hours while the web service is running; it can also be run manually with `flask --app app cleanup-expired-images`.
